@@ -4,8 +4,11 @@ import { ApiError, request, requireUser, newId, notify } from './db';
 import { prescriptionView } from './serializers';
 import { rxCode, RX_RE } from '../lib/format';
 import { todayISO, diffDays } from '../lib/dates';
+import { isApiConfigured } from './http';
+import * as careApi from './api/careApi';
 
 export function listMyPrescriptions({ q = '' } = {}) {
+  if (isApiConfigured()) return careApi.listPrescriptions({ q });
   return request((db) => {
     const user = requireUser(db, ['patient', 'doctor']);
     let list;
@@ -22,6 +25,7 @@ export function listMyPrescriptions({ q = '' } = {}) {
 }
 
 export function getPrescription(id) {
+  if (isApiConfigured()) return careApi.getPrescription(id);
   return request((db) => {
     const user = requireUser(db);
     const p = db.prescriptions.find((x) => x.id === id);
@@ -34,6 +38,14 @@ export function getPrescription(id) {
 
 /** Public verification by code — returns minimal, non-sensitive details. */
 export function verifyPrescription(code) {
+  if (isApiConfigured()) {
+    const c = String(code || '').trim().toUpperCase();
+    if (!RX_RE.test(c)) return Promise.reject(new ApiError(tx('Codes look like RX-AB12-34.'), 422));
+    return careApi.verifyPrescription(c).catch((err) => {
+      if (err.status === 404) throw new ApiError(tx('No prescription matches this code.'), 404);
+      throw err;
+    });
+  }
   return request((db) => {
     const c = String(code || '').trim().toUpperCase();
     if (!RX_RE.test(c)) throw new ApiError(tx('Codes look like RX-AB12-34.'), 422);
@@ -56,6 +68,11 @@ export function verifyPrescription(code) {
  * The diagnosis is required; a follow-up is optional and must be a future date within a year.
  */
 export function createPrescription({ patientId, appointmentId = null, diagnosis = '', medications = [], notes = '', followUp = null }) {
+  if (isApiConfigured()) {
+    const errors = prescriptionErrors({ patientId, diagnosis, medications, followUp });
+    if (errors) return Promise.reject(errors);
+    return careApi.createPrescription({ patientId, appointmentId, diagnosis, medications, notes, followUp });
+  }
   return request((db) => {
     const user = requireUser(db, ['doctor']);
     const d = db.doctors.find((x) => x.userId === user.id);
@@ -121,4 +138,29 @@ export function createPrescription({ patientId, appointmentId = null, diagnosis 
     });
     return { ...prescriptionView(db, rx), appointmentCompleted: completed };
   });
+}
+
+/** Frontend checks before sending (the API checks the same rules again). Returns an ApiError or null. */
+function prescriptionErrors({ patientId, diagnosis, medications, followUp }) {
+  if (!patientId) return new ApiError(tx('Select a patient.'), 422, { patientId: tx('Select a patient.') });
+  const meds = medications.map((m) => ({ name: String(m.name || '').trim(), dose: String(m.dose || '').trim(), frequency: String(m.frequency || '').trim(), duration: String(m.duration || '').trim() }))
+    .filter((m) => m.name || m.dose || m.frequency || m.duration);
+  if (!meds.length) return new ApiError(tx('Add at least one medication.'), 422, { medications: tx('Add at least one medication.') });
+  const rowErrors = {};
+  meds.forEach((m, i) => {
+    if (!m.name) rowErrors[`medications.${i}.name`] = tx('Medication is required.');
+    if (!m.dose) rowErrors[`medications.${i}.dose`] = tx('Dose is required.');
+    if (!m.frequency) rowErrors[`medications.${i}.frequency`] = tx('Frequency is required.');
+    if (!m.duration) rowErrors[`medications.${i}.duration`] = tx('Duration is required.');
+  });
+  if (Object.keys(rowErrors).length) return new ApiError(tx('Complete every medication row.'), 422, rowErrors);
+  const dx = String(diagnosis || '').trim();
+  if (dx.length < 3) return new ApiError(tx('Enter the diagnosis.'), 422, { diagnosis: tx('Enter the diagnosis.') });
+  if (dx.length > 200) return new ApiError(tx('Keep the diagnosis under 200 characters.'), 422, { diagnosis: tx('Keep the diagnosis under 200 characters.') });
+  if (followUp && (followUp.date || followUp.note)) {
+    if (!followUp.date) return new ApiError(tx('Choose a follow-up date.'), 422, { followUpDate: tx('Choose a follow-up date.') });
+    if (followUp.date <= todayISO()) return new ApiError(tx('The follow-up must be after today.'), 422, { followUpDate: tx('The follow-up must be after today.') });
+    if (diffDays(followUp.date, todayISO()) > 365) return new ApiError(tx('Choose a follow-up within the next year.'), 422, { followUpDate: tx('Choose a follow-up within the next year.') });
+  }
+  return null;
 }

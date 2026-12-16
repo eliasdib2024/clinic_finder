@@ -45,12 +45,6 @@ function SideNav({ role, counts, onNavigate, inDrawer }) {
           );
         })}
       </div>
-      <div className="side-foot">
-        <div className="side-card">
-          <strong>{tx('Demo environment')}</strong>{tx(
-          'Data is stored in this browser only. Clear it from Settings to start fresh.'
-        )}</div>
-      </div>
     </nav>
   );
 }

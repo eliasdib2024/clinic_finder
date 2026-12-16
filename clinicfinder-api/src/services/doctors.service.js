@@ -6,6 +6,11 @@ import * as lookupsRepository from '../repositories/lookups.repository.js';
 import * as activity from '../repositories/activity.repository.js';
 import { hashPassword } from '../utils/password.js';
 import { toDoctorApplicationDto, toUserDto, page } from '../utils/serializers.js';
+import { prisma } from '../config/prisma.js';
+import * as scheduleRepository from '../repositories/schedule.repository.js';
+import { planOf } from './schedule.service.js';
+import { ACTIVE_STATUSES } from '../utils/slots.js';
+import { toDbDate } from '../utils/time.js';
 import { sessionFor } from './auth.service.js';
 import { sendFirstCode } from './email-verification.service.js';
 
@@ -175,4 +180,24 @@ export async function resubmit(userId, { licenseNumber, note }) {
     }),
   ]);
   return toUserDto(user);
+}
+
+// ---------------------------------------------------------------- the doctor's week
+
+export async function getMySchedule(userId) {
+  const doctor = await myDoctor(userId);
+  const d = await prisma.doctor.findUnique({ where: { id: doctor.id }, include: scheduleRepository.SCHEDULE_INCLUDE });
+  return planOf(d);
+}
+
+// Replaces the week. Existing bookings are kept: the answer says how many fall on a new day off,
+// so the doctor can contact those patients.
+export async function saveMySchedule(userId, plan) {
+  const doctor = await myDoctor(userId);
+  await scheduleRepository.saveSchedule(doctor.id, plan);
+  const clashes = plan.blockedDates.length ? await prisma.appointment.count({
+    where: { doctorId: doctor.id, date: { in: plan.blockedDates.map((b) => toDbDate(b.date)) }, status: { name: { in: ACTIVE_STATUSES } } },
+  }) : 0;
+  await activity.logActivity('{0} updated their availability', 'user', { 0: (await usersRepository.findById(userId)).fullName });
+  return { planning: await getMySchedule(userId), clashes };
 }

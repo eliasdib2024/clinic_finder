@@ -1,4 +1,5 @@
 import * as doctorsService from '../services/doctors.service.js';
+import * as patientRecords from '../services/patient-records.service.js';
 
 export async function register(req, res) {
   const session = await doctorsService.register(req.body);
@@ -33,4 +34,20 @@ export async function resubmit(req, res) {
   const user = await doctorsService.resubmit(req.user.id, req.body);
   req.log.info({ doctorId: user.doctor.id }, 'verification re-submitted');
   res.json(user);
+}
+
+export async function getMySchedule(req, res) {
+  res.json(await doctorsService.getMySchedule(req.user.id));
+}
+
+export async function saveMySchedule(req, res) {
+  res.json(await doctorsService.saveMySchedule(req.user.id, req.body));
+}
+
+export async function myPatients(req, res) {
+  res.json(await patientRecords.list(req.user.id));
+}
+
+export async function myPatient(req, res) {
+  res.json(await patientRecords.getOne(req.user.id, req.params.id));
 }

@@ -9,6 +9,10 @@ import { citiesOf, SLOT_LENGTHS } from '../lib/constants';
 import { isApiConfigured } from './http';
 import * as profileApi from './api/profileApi';
 import * as directoryApi from './api/directoryApi';
+import * as careApi from './api/careApi';
+import { getDb } from './db';
+
+const apiDoctorIdOf = (doctorId) => careApi.doctorApiId(doctorId, getDb().doctors.find((d) => d.id === doctorId)?.apiId);
 
 const visible = (db, d) => d.verification.status === 'approved' && db.users.find((u) => u.id === d.userId)?.status === 'active';
 
@@ -119,6 +123,11 @@ export async function getDoctor(id) {
 
 /** Free slots for a date. opts.ignoreAppointmentId frees one booking when rescheduling it. */
 export function getSlots(doctorId, date, opts = {}) {
+  if (isApiConfigured()) {
+    // The database decides: bookings made a second ago by other patients are taken into account
+    const id = apiDoctorIdOf(doctorId);
+    return id ? careApi.getSlots(id, date) : Promise.reject(new ApiError(tx('Doctor not found.'), 404));
+  }
   return request((db) => {
     const d = db.doctors.find((x) => x.id === doctorId);
     if (!d) throw new ApiError(tx('Doctor not found.'), 404);
@@ -128,6 +137,10 @@ export function getSlots(doctorId, date, opts = {}) {
 
 /** date → free slot count, for the 14-day date strip. */
 export function getAvailability(doctorId, days = BOOKING_WINDOW_DAYS, opts = {}) {
+  if (isApiConfigured()) {
+    const id = apiDoctorIdOf(doctorId);
+    return id ? careApi.getAvailability(id, days) : Promise.reject(new ApiError(tx('Doctor not found.'), 404));
+  }
   return request((db) => {
     const d = db.doctors.find((x) => x.id === doctorId);
     if (!d) throw new ApiError(tx('Doctor not found.'), 404);
@@ -195,7 +208,19 @@ export async function updateMyDoctorProfile(patch) {
 }
 
 /** Save availability: { schedule, slotLength, autoConfirm, blockedDates } */
-export function updateMySchedule({ schedule, slotLength, autoConfirm, blockedDates }) {
+export async function updateMySchedule({ schedule, slotLength, autoConfirm, blockedDates }) {
+  if (isApiConfigured()) {
+    const errs = validateSchedule(schedule);   // same checks as below first; the API checks them again
+    if (Object.keys(errs).length) throw new ApiError(Object.values(errs)[0], 422, errs);
+    if (!SLOT_LENGTHS.includes(Number(slotLength))) throw new ApiError(tx('Choose a valid appointment length.'), 422);
+    const upcoming = (blockedDates || []).filter((b) => b.date >= todayISO());
+    const { planning, clashes } = await careApi.saveMySchedule({ schedule, slotLength, autoConfirm, blockedDates: upcoming });
+    return request((db) => {
+      const { d } = myDoctor(db);
+      Object.assign(d, planning);   // keep the browser copy in step with the database
+      return { doctor: doctorView(db, d), clashes };
+    }, { latency: 0 });
+  }
   return request((db) => {
     const { d } = myDoctor(db);
     const errs = validateSchedule(schedule);
@@ -246,6 +271,7 @@ export async function resubmitVerification(changes = {}) {
 }
 
 export function getMyPatients() {
+  if (isApiConfigured()) return careApi.listMyPatients();
   return request((db) => {
     const { d } = myDoctor(db);
     const appts = db.appointments.filter((a) => a.doctorId === d.id);
@@ -267,6 +293,7 @@ export function getMyPatients() {
 }
 
 export function getPatientRecord(patientId) {
+  if (isApiConfigured()) return careApi.getPatientRecord(patientId);
   return request((db) => {
     const { d } = myDoctor(db);
     const appts = db.appointments.filter((a) => a.doctorId === d.id && a.patientId === patientId);

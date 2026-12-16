@@ -37,4 +37,27 @@ export const GOVERNORATES = {
 // Rough bounding box of Lebanon, used to reject coordinates that cannot be in the country
 export const LEBANON_BOUNDS = { minLat: 33.0, maxLat: 34.75, minLng: 35.05, maxLng: 36.7 };
 
+/**
+ * Is a point in Lebanon? The rough box above lets through Damascus, the Golan and the sea off Cyprus, so the
+ * point is also tested against a simplified outline of the country ([longitude, latitude] corners). The sea side
+ * runs a few km offshore so coastal towns are never refused; land borders follow the real border within ~2–3 km.
+ */
+export const LEBANON_OUTLINE = [
+  [35.05, 33.05], [35.10, 33.40], [35.30, 33.75], [35.40, 33.95], [35.55, 34.25], [35.70, 34.50], [35.90, 34.70],   // coast (offshore)
+  [36.00, 34.65], [36.45, 34.60], [36.55, 34.45], [36.63, 34.30], [36.62, 34.20],                                     // north and Hermel
+  [36.12, 33.83], [36.06, 33.62], [35.82, 33.28],                                                                     // Anti-Lebanon, Hermon
+  [35.55, 33.26], [35.47, 33.07], [35.10, 33.07],                                                                     // south
+];
+
+export function isInLebanon(latitude, longitude) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
+  let inside = false;
+  for (let i = 0, j = LEBANON_OUTLINE.length - 1; i < LEBANON_OUTLINE.length; j = i++) {
+    const [xi, yi] = LEBANON_OUTLINE[i];
+    const [xj, yj] = LEBANON_OUTLINE[j];
+    if ((yi > latitude) !== (yj > latitude) && longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
 export const CLINIC_TYPES = ['Private clinic', 'Medical center', 'Hospital', 'Polyclinic', 'Dental clinic'];

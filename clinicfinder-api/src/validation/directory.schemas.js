@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { id } from './common.schemas.js';
-import { latitude, longitude } from './nearby.schemas.js';
+import { latitude, longitude, pairInLebanon } from './nearby.schemas.js';
 
 // "1,2,3" (or a repeated parameter) → [1, 2, 3]
 const idList = z.preprocess(
@@ -27,4 +27,5 @@ export const directoryQuery = z.object({
   withinKm: z.coerce.number().min(0.5).max(200).optional(),
 }).strict()
   .refine((q) => (q.lat === undefined) === (q.lng === undefined), { path: ['lat'], message: 'Send both lat and lng, or neither.' })
-  .refine((q) => q.withinKm === undefined || q.lat !== undefined, { path: ['withinKm'], message: 'withinKm needs a position (lat and lng).' });
+  .refine((q) => q.withinKm === undefined || q.lat !== undefined, { path: ['withinKm'], message: 'withinKm needs a position (lat and lng).' })
+  .superRefine(pairInLebanon);

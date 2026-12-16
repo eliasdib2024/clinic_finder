@@ -112,3 +112,13 @@ export const changePasswordLimiter = rateLimit({
   keyGenerator: (req) => `change-password:${req.user.id}`,
   handler: tooMany('Too many attempts. Please wait 15 minutes and try again.'),
 });
+
+// Settings → delete my account: 10 wrong passwords per 15 minutes per account
+export const deleteAccountLimiter = rateLimit({
+  ...common,
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `delete-account:${req.user.id}`,
+  handler: tooMany('Too many attempts. Please wait 15 minutes and try again.'),
+});

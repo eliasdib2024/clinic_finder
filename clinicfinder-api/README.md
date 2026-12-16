@@ -259,7 +259,25 @@ return the closest places / verified doctors, nearest first, with their distance
 
 **Find a doctor** (public): `GET /directory/doctors` lists the verified doctors with optional filters (specialty, area, fee,
 languages, insurances, rating, experience, video) and, given `lat`/`lng`, their distance (nearest first). `GET /directory/doctors/:id`
-returns one public profile.
+returns one public profile, with the doctor's week, the times already booked and the next free slot.
+
+**Booking and care** (everything the website shows now comes from the database):
+
+| Area | Endpoints |
+|------|-----------|
+| Doctor's week | `GET/PUT /doctors/me/schedule` (working hours, breaks, slot length, auto-confirm, days off) |
+| Free slots (public) | `GET /directory/doctors/:id/slots?date=`, `GET /directory/doctors/:id/availability?days=` |
+| Appointments | `GET/POST /appointments`, `GET /appointments/:id`, `PATCH /appointments/:id/reschedule`, `POST /appointments/:id/cancel`, `PATCH /appointments/:id/status` |
+| Prescriptions | `GET/POST /prescriptions`, `GET /prescriptions/:id`, public `GET /prescriptions/verify/:code` |
+| Doctor's patients | `GET /doctors/me/patients`, `GET /doctors/me/patients/:id` |
+| Notifications | `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` |
+| Admin | `GET /admin/stats`, `GET/POST /admin/clinics`, `PUT/DELETE /admin/clinics/:id`, `GET /admin/catalog`, `POST /admin/catalog/:kind`, `PUT/DELETE /admin/catalog/:kind/:id` |
+
+Booking rules are checked on the server (`src/utils/slots.js`, the same engine as the website's slot picker):
+14-day window, working hours and breaks, days off, at least 15 minutes ahead, no overlap for the doctor or the patient.
+A booking takes a PostgreSQL advisory lock per doctor and per patient, so two people can never take the same slot.
+"Today" and "now" are Lebanon's (Asia/Beirut), whatever time zone the server runs in.
+Suspending or deactivating an account cancels its future visits and notifies the other side.
 
 ## API documentation (Swagger UI)
 

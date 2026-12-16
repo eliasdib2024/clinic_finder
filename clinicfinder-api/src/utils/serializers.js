@@ -1,5 +1,7 @@
 // serializers.js – turn database rows into the JSON the API returns.
 // Never returns passwordHash, reset codes or verification tokens.
+import { planOf } from '../services/schedule.service.js';
+
 const day = (d) => (d ? d.toISOString().slice(0, 10) : null);
 const ref = (row) => (row ? { id: row.id, name: row.name } : null);
 const point = (latitude, longitude) => (latitude != null && longitude != null ? { latitude, longitude } : null);
@@ -53,6 +55,7 @@ export function toDoctorDto(d) {
       submittedAt: d.verificationSubmittedAt,
       reviewedAt: d.verificationReviewedAt,
     },
+    ...(d.workingHours && { planning: planOf(d) }),   // the week, slot length, auto-confirm, blocked dates
   };
 }
 
@@ -99,7 +102,7 @@ export const page = (items, total, { page, pageSize }) => ({
 // `position` is where the doctor practises: their listed clinic, or the pin of their own practice.
 export const positionOf = (d) => point(d.clinic ? d.clinic.latitude : d.latitude, d.clinic ? d.clinic.longitude : d.longitude);
 
-export function toPublicDoctorDto(d, { distanceKm, distanceApprox = false } = {}) {
+export function toPublicDoctorDto(d, { distanceKm, distanceApprox = false, busy, nextAvailable } = {}) {
   const city = d.clinic?.city ?? d.city;
   return {
     id: d.id,
@@ -125,6 +128,11 @@ export function toPublicDoctorDto(d, { distanceKm, distanceApprox = false } = {}
     city: ref(city),
     governorate: governorateOf(city),
     verifiedAt: d.verificationReviewedAt,
+    // Booking: the week and the times already taken (no patient details), so the website can show free slots.
+    // The API checks the slot again when the booking is made.
+    planning: d.workingHours ? (({ configured, ...p }) => p)(planOf(d)) : undefined,
+    busy: busy?.map(({ date, time, duration }) => ({ date, time, duration })),
+    nextAvailable: nextAvailable === undefined ? undefined : nextAvailable,
   };
 }
 

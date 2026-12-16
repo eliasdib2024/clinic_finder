@@ -9,6 +9,17 @@ import { publicUser } from '../serializers';
 import { defaultSchedule } from '../../lib/schedule';
 import { appSpecialtyId, appInsurerId, appGovernorateId, appGender, appClinicId, appLanguageId } from './lookups';
 
+/** The doctor's week from the API ({ schedule, slotLength, autoConfirm, blockedDates }) in the app's shape */
+export function planningFrom(planning) {
+  if (!planning) return {};
+  return {
+    schedule: planning.schedule,
+    slotLength: planning.slotLength,
+    autoConfirm: !!planning.autoConfirm,
+    blockedDates: (planning.blockedDates || []).map((b) => ({ date: b.date, note: b.note || '' })),
+  };
+}
+
 function patientFrom(p) {
   return {
     bloodType: p?.bloodType?.name ?? '',
@@ -87,6 +98,7 @@ function upsertMockUser(db, apiUser) {
       languages: (d.languages || []).map((l) => appLanguageId(l.name)).filter(Boolean),
       insurances: (d.insurances || []).map((i) => appInsurerId(i.name)).filter(Boolean),
       education: (d.education || []).map(({ degree, institution, year }) => ({ degree, institution, year })),
+      ...planningFrom(d.planning),   // working hours, slot length, auto-confirm, days off – from the database
       verification: {
         status: d.verification.status, reason: d.verification.reason || '', resubmitted: !!d.verification.resubmitted,
         note: d.verification.note || '', submittedAt: d.verification.submittedAt, reviewedAt: d.verification.reviewedAt,
@@ -178,6 +190,9 @@ export function mirrorPublicDoctors(items) {
       education: p.education || [],
       pin: p.practice.kind === 'own' ? p.location : null,
       position: p.location,                     // where the doctor practises (clinic or own pin), null if not set
+      ...planningFrom(p.planning),
+      // Times already booked (no patient details): the profile and cards compute free slots from them
+      busy: (p.busy || []).map((b) => ({ ...b, doctorId: doctor.id, status: 'confirmed' })),
       verification: { ...(doctor.verification || {}), status: 'approved' },
     });
     return doctor.id;
@@ -193,3 +208,16 @@ export function hidePublicDoctor(apiDoctorId) {
   }, { latency: 0 });
 }
 
+
+/** Admin: copy users from GET /users into the browser store (never touches the admin's session). Returns them in the app's shape. */
+export function mirrorUsers(apiUsers) {
+  return request((db) => apiUsers.map((u) => publicUser(upsertMockUser(db, u))), { latency: 0 });
+}
+
+/** Removes the browser copy of a deleted account (and its doctor profile) */
+export function forgetUser(userId) {
+  return request((db) => {
+    db.doctors = db.doctors.filter((d) => d.userId !== userId);
+    db.users = db.users.filter((u) => u.id !== userId);
+  }, { latency: 0 });
+}

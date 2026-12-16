@@ -1,11 +1,18 @@
 import { tx, whenToken } from '../lib/i18n';
 // Appointments — booking, rescheduling and the status lifecycle (documentation §5.3).
 // Every rule here must also be enforced by the real backend (§6.2).
-import { ApiError, request, requireUser, newId, notify, logActivity } from './db';
+import { ApiError, request, requireUser, newId, notify, logActivity, getDb } from './db';
 import { appointmentView } from './serializers';
 import { isSlotAvailable, ACTIVE_STATUSES, BOOKING_WINDOW_DAYS } from '../lib/schedule';
 import { transitionError, STATUS_LABEL } from '../lib/lifecycle';
 import { todayISO, diffDays, timeToMinutes, dateTime, now, formatDay, formatTime } from '../lib/dates';
+import { isApiConfigured } from './http';
+import * as careApi from './api/careApi';
+
+// With the API (VITE_API_URL set) every appointment lives in the database; the browser keeps no copy.
+const apiMode = () => isApiConfigured();
+/** The database id of a doctor shown in the app ('d_api_12' or a copy that carries apiId) */
+const apiDoctorIdOf = (doctorId) => careApi.doctorApiId(doctorId, getDb().doctors.find((d) => d.id === doctorId)?.apiId);
 
 // Date token: rendered in the reader's language when the message is displayed.
 const when = (a) => whenToken(a.date, a.time);
@@ -18,6 +25,7 @@ const patientClash = (db, patientId, date, time, duration, ignoreId) => {
 
 /** List the caller's appointments. scope: 'upcoming' | 'past' | 'cancelled' | 'all' */
 export function listMyAppointments({ scope = 'all', status, date } = {}) {
+  if (apiMode()) return careApi.listAppointments({ scope, status, date });
   return request((db) => {
     const user = requireUser(db, ['patient', 'doctor']);
     let list;
@@ -39,6 +47,7 @@ export function listMyAppointments({ scope = 'all', status, date } = {}) {
 }
 
 export function getAppointment(id) {
+  if (apiMode()) return careApi.getAppointment(id);
   return request((db) => {
     const user = requireUser(db);
     const a = db.appointments.find((x) => x.id === id);
@@ -51,6 +60,15 @@ export function getAppointment(id) {
 
 /** Book: { doctorId, date, time, type: 'in-person'|'video', reason } */
 export function createAppointment({ doctorId, date, time, type = 'in-person', reason = '' }) {
+  if (apiMode()) {
+    // Same first checks as below, so the message appears under the field before any request
+    if (!date || !time) return Promise.reject(new ApiError(tx('Choose a date and time.'), 422));
+    if (String(reason).trim().length < 3) return Promise.reject(new ApiError(tx('Tell the doctor briefly why you are booking.'), 422, { reason: tx('Please describe the reason for your visit.') }));
+    if (String(reason).length > 500) return Promise.reject(new ApiError(tx('Keep the reason under 500 characters.'), 422, { reason: tx('Keep it under 500 characters.') }));
+    const apiDoctorId = apiDoctorIdOf(doctorId);
+    if (!apiDoctorId) return Promise.reject(new ApiError(tx('This doctor is not accepting bookings.'), 404));
+    return careApi.createAppointment({ apiDoctorId, date, time, type, reason });
+  }
   return request((db) => {
     const user = requireUser(db, ['patient']);
     const d = db.doctors.find((x) => x.id === doctorId);
@@ -111,6 +129,7 @@ export function createAppointment({ doctorId, date, time, type = 'in-person', re
 
 /** Patient moves an active booking to a new slot. Returns to Pending unless auto-confirm. */
 export function rescheduleAppointment(id, { date, time }) {
+  if (apiMode()) return careApi.rescheduleAppointment(id, { date, time });
   return request((db) => {
     const user = requireUser(db, ['patient']);
     const a = db.appointments.find((x) => x.id === id && x.patientId === user.id);
@@ -154,6 +173,7 @@ export function rescheduleAppointment(id, { date, time }) {
 
 /** Patient or doctor cancels an active appointment. */
 export function cancelAppointment(id, reason = '') {
+  if (apiMode()) return careApi.cancelAppointment(id, reason);
   return request((db) => {
     const user = requireUser(db, ['patient', 'doctor']);
     const a = db.appointments.find((x) => x.id === id);
@@ -188,6 +208,10 @@ export function cancelAppointment(id, reason = '') {
 
 /** Doctor changes status: confirmed | declined | completed | no-show (cancel via cancelAppointment). */
 export function updateAppointmentStatus(id, status, note = '') {
+  if (apiMode()) {
+    if (status === 'declined' && String(note).trim().length < 3) return Promise.reject(new ApiError(tx('Add a short message for the patient.'), 422, { note: tx('Add a short message for the patient.') }));
+    return careApi.updateAppointmentStatus(id, status, note);
+  }
   return request((db) => {
     const user = requireUser(db, ['doctor']);
     const d = db.doctors.find((x) => x.userId === user.id);

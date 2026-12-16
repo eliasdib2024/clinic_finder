@@ -1,10 +1,10 @@
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Users, Search, Ban, RotateCcw } from 'lucide-react';
+import { Users, Search, Ban, RotateCcw, Trash2 } from 'lucide-react';
 import { Avatar, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, Select, SkeletonRows, Tabs, VerificationBadge } from '../../components/ui';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
-import { listUsers, setUserStatus } from '../../services/adminService';
+import { listUsers, setUserStatus, deleteUser } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
 import { formatDate } from '../../lib/dates';
 import { formatLebanesePhone } from '../../lib/validators';
@@ -35,6 +35,13 @@ export default function AdminUsers() {
     reload();
   };
 
+  const remove = async () => {
+    const u = action.user;
+    await deleteUser(u.id);
+    toast.success(tx('{0} deleted', { 0: u.name }), { body: tx('The account, its bookings and its prescriptions were removed.') });
+    reload();
+  };
+
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
       <div className="page-head" style={{ marginBottom: 0 }}><div><h1>{tx('Users')}</h1><p>{tx('Patients and doctors registered on ClinicFinder.')}</p></div></div>
@@ -61,6 +68,7 @@ export default function AdminUsers() {
                     <td data-label="Bookings" className="tnum"><span>{u.appointments}{u.upcoming ? <span className="tiny muted"> · {tx('{0} upcoming', { 0: u.upcoming })}</span> : null}</span></td>
                     <td data-label="Joined" className="nowrap">{formatDate(u.createdAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                     <td data-label="">
+                      <span className="row" style={{ '--gap': '6px', flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
                       {u.status === 'active'
                         ? <Button size="sm" variant="danger-soft" icon={Ban} onClick={() => setAction({ kind: 'suspend', user: u })} aria-label={tx('Suspend {0}', {
                         0: u.name
@@ -68,6 +76,8 @@ export default function AdminUsers() {
                         : <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => setAction({ kind: 'reactivate', user: u })} aria-label={tx('Reactivate {0}', {
                         0: u.name
                       })}>{tx('Reactivate')}</Button>}
+                      <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setAction({ kind: 'delete', user: u })} aria-label={tx('Delete {0}', { 0: u.name })} title={tx('Delete account')} />
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -82,11 +92,14 @@ export default function AdminUsers() {
         description={action?.user ? tx('They’ll be signed out and can’t sign in. {0}', {
           0: action.user.upcoming ? `Their ${action.user.upcoming} upcoming booking${action.user.upcoming > 1 ? 's' : ''} will be cancelled.` : 'They have no upcoming bookings.'
         }) : ''}
-        withReason reasonLabel={tx('Internal reason')} reasonPlaceholder={tx('e.g. Repeated no-shows, reported abuse…')} onConfirm={apply} />
+        withReason minReason={5} reasonLabel={tx('Internal reason')} reasonPlaceholder={tx('e.g. Repeated no-shows, reported abuse…')} onConfirm={apply} />
       <ConfirmDialog open={action?.kind === 'reactivate'} onClose={() => setAction(null)} tone="primary" title={tx('Reactivate {0}?', {
         0: action?.user?.name
       })} confirmLabel={tx('Reactivate')}
         description={tx('They can sign in again. Cancelled bookings are not restored.')} onConfirm={() => apply('')} />
+      <ConfirmDialog open={action?.kind === 'delete'} onClose={() => setAction(null)} title={tx('Delete {0}?', { 0: action?.user?.name })}
+        confirmLabel={tx('Delete for good')} onConfirm={remove}
+        description={action?.user ? tx('This permanently deletes the account, its profile, its {0} bookings and its prescriptions. It cannot be undone. To keep the history, suspend the account instead.', { 0: action.user.appointments }) : ''} />
     </div>
   );
 }

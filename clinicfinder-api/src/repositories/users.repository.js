@@ -148,3 +148,48 @@ export const update = (id, data) =>
   prisma.user.update({ where: { id }, data, include: USER_PROFILE_INCLUDE });
 
 export const remove = (id) => prisma.user.delete({ where: { id } });
+
+/**
+ * Deletes an account and everything that belongs to it, in one transaction:
+ * its prescriptions and appointments (as patient or as doctor, with their items and history),
+ * then the user row – which removes the patient / doctor profile, allergies, working hours,
+ * days off, languages, insurances, education and notifications (ON DELETE CASCADE).
+ * Returns how many appointments and prescriptions were removed.
+ */
+export function eraseAccount(id) {
+  return prisma.$transaction(async (tx) => {
+    const [patient, doctor] = await Promise.all([
+      tx.patient.findUnique({ where: { userId: id }, select: { id: true } }),
+      tx.doctor.findUnique({ where: { userId: id }, select: { id: true } }),
+    ]);
+    const mine = { OR: [...(patient ? [{ patientId: patient.id }] : []), ...(doctor ? [{ doctorId: doctor.id }] : [])] };
+    let prescriptions = 0;
+    let appointments = 0;
+    if (mine.OR.length) {
+      ({ count: prescriptions } = await tx.prescription.deleteMany({ where: mine }));
+      ({ count: appointments } = await tx.appointment.deleteMany({ where: mine }));
+    }
+    await tx.user.delete({ where: { id } });
+    return { appointments, prescriptions };
+  });
+}
+
+/** { userId: { appointments, upcoming } } – visits of these users, as patient or as doctor (admin list) */
+export async function appointmentCounts(userIds) {
+  const out = Object.fromEntries(userIds.map((id) => [id, { appointments: 0, upcoming: 0 }]));
+  if (!userIds.length) return out;
+  const rows = await prisma.$queryRaw`
+    SELECT u.user_id AS "userId",
+           COUNT(a.appointment_id)::int AS "appointments",
+           COUNT(a.appointment_id) FILTER (WHERE s.status_name IN ('pending', 'confirmed')
+             AND a.appointment_date >= (now() AT TIME ZONE 'Asia/Beirut')::date)::int AS "upcoming"
+    FROM users u
+    LEFT JOIN patients p ON p.user_id = u.user_id
+    LEFT JOIN doctors d ON d.user_id = u.user_id
+    JOIN appointments a ON a.patient_id = p.patient_id OR a.doctor_id = d.doctor_id
+    JOIN appointment_statuses s ON s.status_id = a.status_id
+    WHERE u.user_id = ANY(${userIds})
+    GROUP BY u.user_id`;
+  for (const r of rows) out[r.userId] = { appointments: r.appointments, upcoming: r.upcoming };
+  return out;
+}

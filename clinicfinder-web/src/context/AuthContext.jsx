@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as authService from '../services/authService';
+import { setLastEmail } from '../lib/lastEmail';
 import { updateSettings } from '../services/userService';
 import { useI18n } from './I18nContext';
 
@@ -56,7 +57,15 @@ export function AuthProvider({ children }) {
     setUser(synced);
     return synced;
   }, [syncLanguage]);
-  const logout = useCallback(async () => { await authService.logout(); setUser(null); }, []);
+  // Signing out keeps the email for the sign-in page (only an explicit sign-out: not an expired session or a closed account)
+  const userRef = useRef(user);
+  userRef.current = user;
+  const logout = useCallback(async () => {
+    const email = userRef.current?.email;
+    await authService.logout();
+    if (email) setLastEmail(email);
+    setUser(null);
+  }, []);
   const refresh = useCallback(async () => { const u = await authService.me(); setUser(u); return u; }, []);
 
   const value = useMemo(() => ({ user, ready, login, signup, logout, refresh, setUser }), [user, ready, login, signup, logout, refresh]);

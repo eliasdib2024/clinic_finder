@@ -1,0 +1,28 @@
+import { z } from 'zod';
+import { id, isoDate } from './common.schemas.js';
+
+const text = (field, max) => z.string({ error: `${field} is required.` }).trim().min(1, `${field} is required.`).max(max, `Keep it under ${max} characters.`);
+
+const medication = z.object({
+  name: text('Medication', 150),
+  dose: text('Dose', 50),
+  frequency: text('Frequency', 100),
+  duration: text('Duration', 50),
+  notes: z.string().trim().max(300, 'Keep it under 300 characters.').optional().default(''),
+}).strict();
+
+// POST /prescriptions
+export const createPrescriptionBody = z.object({
+  patientId: id,                                     // the patient's user id
+  appointmentId: id.nullish(),
+  diagnosis: z.string({ error: 'Enter the diagnosis.' }).trim().min(3, 'Enter the diagnosis.').max(200, 'Keep the diagnosis under 200 characters.'),
+  medications: z.array(medication).min(1, 'Add at least one medication.').max(20, 'At most 20 medications.'),
+  notes: z.string().trim().max(2000).optional().default(''),
+  followUp: z.object({ date: isoDate, note: z.string().trim().max(300).optional().default('') }).strict().nullish(),
+}).strict();
+
+export const listPrescriptionsQuery = z.object({ q: z.string().trim().max(100).optional().default('') }).strict();
+
+export const codeParams = z.object({
+  code: z.string().trim().toUpperCase().regex(/^RX-[A-Z0-9]{4}-\d{2}$/, 'Codes look like RX-AB12-34.'),
+});

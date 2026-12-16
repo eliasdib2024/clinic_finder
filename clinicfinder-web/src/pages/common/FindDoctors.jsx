@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, X, RotateCcw, SearchX, ShieldCheck, List, Map as MapIcon, Stethoscope, Building2 } from 'lucide-react';
 import { Button, Field, Input, Select, ChipSelect, Segmented, Switch, Drawer, SkeletonCards, EmptyState, ErrorState, Tabs } from '../../components/ui';
-import { useOrigin, LocationBar, NearbyClinics, MapBox, RADII } from '../../components/shared/Nearby';
+import { useOrigin, LocationBar, NearbyClinics, MapBox, RADII, mapAsk } from '../../components/shared/Nearby';
 import { formatDistance } from '../../lib/geo';
 import { DoctorCard } from '../../components/shared/DoctorCard';
 import { useCatalog } from '../../context/CatalogContext';
@@ -200,9 +200,7 @@ export default function FindDoctors({ base = 'patient' }) {
       )}
       <p className="small muted" style={{ marginBottom: 14 }} aria-live="polite">
         {loading && !data ? tx('Searching…') : data ? tx(data.total === 1 ? '1 doctor found' : '{0} doctors found', { 0: data.total }) : ''}
-        {filters.myInsurance && myIns ? tx(' · accepting {0}', {
-          0: catalog.insurerName(myIns)
-        }) : ''}
+        {filters.myInsurance && myIns ? ` ${tx('· accepting {0}', { 0: catalog.insurerName(myIns) })}` : ''}
       </p>
       {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <SkeletonCards count={6} /> : data.items.length === 0 ? (
         <div className="panel"><EmptyState icon={SearchX} title={tx('No doctors match these filters')} action={<Button variant="secondary" icon={RotateCcw} onClick={resetAll}>{tx('Reset filters')}</Button>}>{tx(
@@ -211,7 +209,8 @@ export default function FindDoctors({ base = 'patient' }) {
       ) : view === 'map' ? (
         <div className="doc-map">
           <MapBox user={origin} accuracy={origin?.source === 'gps' ? origin.accuracy : null} markers={mapMarkers} selectedId={selectedId}
-            onSelect={setSelectedId} label={tx('Map of results')} userLabel={tx(origin?.source === 'gps' ? 'You are here' : 'Search point')} height={560} />
+            onSelect={setSelectedId} label={tx('Map of results')} userLabel={tx(origin?.source === 'gps' ? 'You are here' : 'Search point')} height={560}
+            onMapClick={(p) => geo.setOrigin({ ...p, label: '', source: 'map' })} mapClick={mapAsk()} />
           {selectedId && (() => { const d = data.items.find((x) => x.id === selectedId); return d && <div className="doc-map-card"><DoctorCard doctor={d} to={profilePath(d.id)} myInsurance={myIns} /></div>; })()}
           {mapMarkers.length < data.items.length && <p className="tiny muted" style={{ marginTop: 8 }}>{tx('{0} of these doctors have not set their practice location yet, so they are not on the map.', { 0: data.items.length - mapMarkers.length })}</p>}
         </div>

@@ -42,6 +42,7 @@ const GEO_ERRORS = {
   unsupported: 'This browser cannot share your location. Choose your city below.',
   insecure: 'Location only works on a secure (https) address. Choose your city below.',
   outside: 'You seem to be outside Lebanon. ClinicFinder covers Lebanon only – choose a city below.',
+  outsideMap: 'That point is outside Lebanon. ClinicFinder covers Lebanon only – tap a point inside the country.',
 };
 
 /** Opening hours as written in OpenStreetMap ("Mo-Fr 08:00-17:00"), with the always-open case spelled out. */
@@ -61,6 +62,9 @@ export function useOrigin() {
   const [geoError, setGeoError] = useState('');
 
   const setOrigin = useCallback((o) => {
+    // A point outside Lebanon (e.g. a tap on the sea or on Syria) would only get an error from the API:
+    // keep the current point and explain instead.
+    if (o && !inLebanon(o)) { setGeoError(o.source === 'map' ? 'outsideMap' : 'outside'); return; }
     setOriginState(o);
     setGeoError('');
     try { if (o) sessionStorage.setItem(ORIGIN_KEY, JSON.stringify(o)); else sessionStorage.removeItem(ORIGIN_KEY); } catch { /* storage unavailable */ }
@@ -85,6 +89,9 @@ export function useOrigin() {
 
   return { origin, setOrigin, locate, locating, geoError };
 }
+
+/** What a tap on a results map offers: search around that point, or say it is outside Lebanon */
+export const mapAsk = () => ({ action: tx('Search around here'), outside: tx(GEO_ERRORS.outsideMap), isAllowed: inLebanon });
 
 export const originName = (o) => (o?.source === 'gps' ? tx('Your location') : o?.label || tx('Point on the map'));
 
@@ -250,8 +257,8 @@ export function NearbyClinics({ origin, setOrigin }) {
         <div className="near-map">
           <MapBox user={origin} accuracy={origin.source === 'gps' ? origin.accuracy : null} markers={markers} selectedId={selectedId} onSelect={select}
             label={tx('Map of results')} userLabel={tx(origin.source === 'gps' ? 'You are here' : 'Search point')}
-            onMapClick={(p) => setOrigin({ ...p, label: '', source: 'map' })} height="100%" />
-          <p className="tiny muted" style={{ marginTop: 6 }}>{tx('Tap the map to search around another point.')} {tx('Clinic data © OpenStreetMap contributors.')}</p>
+            onMapClick={(p) => setOrigin({ ...p, label: '', source: 'map' })} mapClick={mapAsk()} height="100%" />
+          <p className="tiny muted" style={{ marginTop: 6 }}>{tx('Tap the map, then “Search around here”, to search around another point.')} {tx('Clinic data © OpenStreetMap contributors.')}</p>
         </div>
       </div>
     </>

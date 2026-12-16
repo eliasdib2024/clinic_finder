@@ -20,7 +20,7 @@ Requires Node 18+ (tested on Node 22).
 ### Demo accounts
 
 The app shows **real data only** by default. The fictional doctors, patients and bookings below are loaded only when
-`VITE_DEMO_DATA=true` is set in `.env` (and `VITE_API_URL` is empty); the unit and e2e tests turn this on automatically.
+`VITE_DEMO_DATA=true` is set in `.env` (and `VITE_API_URL` is empty); the unit and e2e tests turn this on automatically and ignore `VITE_API_URL`, so `npm test` works the same whether or not the API is running (the browser tests use their own port, 5179).
 In demo mode these are also one-click buttons on the sign-in screen.
 
 | Role    | Email                      | Password      |
@@ -161,6 +161,13 @@ src/
 ```
 
 ### Connecting the real backend
+
+With `VITE_API_URL` set, every service reads and writes **clinicfinder-api** (PostgreSQL): accounts, profiles, the doctor's week,
+free slots, appointments, prescriptions, the doctor's patients, notifications, admin figures, users, clinics and the catalog.
+The adapters are in `src/services/api/` (`careApi.js`, `adminApi.js`, …); each maps the API's answer to the shape the pages
+already use, so the pages are the same in both modes. The browser keeps only a copy of the catalog, the clinics and the doctors
+it has shown (so profile links work); bookings and prescriptions are never stored in the browser.
+Without `VITE_API_URL`, the app runs on the mock backend below (demo mode).
 
 Every page calls only `src/services/*`. Each service function is async and returns API-shaped data, with failures thrown as `ApiError(message, status, fields)`, so loading, error and inline-validation states already work. To switch a function to the real API, keep its signature and replace the body:
 
