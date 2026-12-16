@@ -24,7 +24,7 @@ export default defineConfig({
     command: 'npx vite --port 5173 --strictPort',
     url: 'http://localhost:5173',
     reuseExistingServer: true,
-    env: { VITE_MOCK_LATENCY: '60' },
+    env: { VITE_MOCK_LATENCY: '60', VITE_DEMO_DATA: 'true' },
     timeout: 60_000,
   },
 });

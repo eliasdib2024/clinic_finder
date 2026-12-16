@@ -17,6 +17,13 @@ export async function specialtyIdFor(appSpecialtyId) {
   return specialties.find((s) => same(s.name, name))?.id ?? null;
 }
 
+export async function governorateIdFor(governorateSlug) {
+  if (!governorateSlug) return null;
+  const { governorates } = await loadLookups();
+  const gName = GOVERNORATES.find((g) => g.id === governorateSlug)?.name;
+  return governorates.find((x) => same(x.name, gName))?.id ?? null;
+}
+
 export async function cityIdFor(governorateSlug, cityName) {
   if (!governorateSlug || !cityName) return null;
   const { governorates } = await loadLookups();
@@ -54,13 +61,22 @@ export async function genderIdFor(appGender) {
   return genders.find((g) => same(g.name, GENDER_NAMES[appGender]))?.id ?? null;
 }
 
-/** App clinic id (from the clinic list) → API clinic id, matched by name */
+// Clinics: the browser id is "c" + the database id (clinic names are not unique – real places share names)
+const CLINIC_PREFIX = 'c';
+/** App clinic id ('c42') → API clinic id (42) */
 export async function clinicIdFor(appClinicId) {
-  if (!appClinicId) return null;
-  const { clinics } = await loadLookups();
-  const name = getDb().clinics.find((c) => c.id === appClinicId)?.name;
-  return clinics.find((c) => same(c.name, name))?.id ?? null;
+  const id = Number(String(appClinicId ?? '').slice(CLINIC_PREFIX.length));
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
+
+const CLINIC_TYPE_IDS = { 'Private clinic': 'private', 'Medical center': 'medical-center', Hospital: 'hospital', Polyclinic: 'polyclinic', 'Dental clinic': 'dental' };
+
+/** API clinic (from /lookups) → the clinic shape the app's forms use */
+export const appClinic = (c) => ({
+  id: `${CLINIC_PREFIX}${c.id}`, apiId: c.id, name: c.name, type: CLINIC_TYPE_IDS[c.type] ?? 'medical-center',
+  governorate: appGovernorateId(c.governorate?.name), city: c.city?.name ?? '', address: c.address || '', phone: c.phone || '',
+  location: c.location ?? null,
+});
 
 /** App language ids ('ar', 'en'…) → API language ids */
 export async function languageIdsFor(appIds = []) {
@@ -76,5 +92,5 @@ export async function insuranceIdsFor(appIds = []) {
 
 // Reverse direction, used by the bridge
 export const appGender = (gender) => (gender ? Object.keys(GENDER_NAMES).find((k) => same(GENDER_NAMES[k], gender.name)) ?? '' : '');
-export const appClinicId = (name) => (name ? getDb().clinics.find((c) => same(c.name, name))?.id ?? null : null);
+export const appClinicId = (clinic) => (clinic?.id ? `${CLINIC_PREFIX}${clinic.id}` : null);
 export const appLanguageId = (name) => getDb().catalog.languages.find((l) => same(l.name, name))?.id;

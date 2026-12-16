@@ -13,6 +13,7 @@ import { useDocumentTitle } from '../../hooks';
 import { updateProfile, updateHealth, updateSettings, deactivateAccount } from '../../services/userService';
 import { changePassword } from '../../services/authService';
 import { resetDb } from '../../services/db';
+import { DEMO_DATA } from '../../services/seed';
 import { BLOOD_TYPES, GOVERNORATES, citiesOf } from '../../lib/constants';
 import { LANGS } from '../../lib/i18n';
 import { email as vEmail, lebanesePhone, formatLebanesePhone, password as vPassword, confirmPassword, validate } from '../../lib/validators';
@@ -249,9 +250,11 @@ function AccountTab() {
   return (
     <div className="stack" style={{ maxWidth: 620, '--gap': '20px' }}>
       <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Sign out')}</div><div className="small muted">{tx('End your session on this device.')}</div></div><Button variant="secondary" icon={LogOut} onClick={signOut}>{tx('Sign out')}</Button></div>
+      {DEMO_DATA && (
       <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Reset demo data')}</div><div className="small muted">{tx(
         'Restore the original demo doctors, patients and bookings. You’ll be signed out.'
       )}</div></div><Button variant="secondary" icon={RotateCcw} onClick={() => setReset(true)}>{tx('Reset data')}</Button></div>
+      )}
       {user.role !== 'admin' && (
         <div className="panel panel-pad row between wrap" style={{ borderColor: '#f5c6d0' }}><div><div className="strong" style={{ color: 'var(--rose)' }}>{tx('Deactivate account')}</div><div className="small muted">{tx('Cancels your upcoming bookings and signs you out everywhere.')}</div></div><Button variant="danger-soft" icon={Trash2} onClick={() => setDeact(true)}>{tx('Deactivate')}</Button></div>
       )}

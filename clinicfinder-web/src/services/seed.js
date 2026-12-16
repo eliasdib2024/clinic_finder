@@ -1,4 +1,8 @@
-// Demo data — every person, clinic and phone number here is fictional.
+// Seed of the browser store.
+// • buildSeed() — what the app starts with: only the catalog. Real users, doctors, applications and
+//   clinics come from the API.
+// • buildDemoSeed() — fictional doctors, patients, bookings… Only used when VITE_DEMO_DATA=true
+//   (the unit and e2e tests turn it on). Every person and phone number in it is fictional.
 import { DEFAULT_INSURERS, DEFAULT_LANGUAGES, DEFAULT_SPECIALTIES, GOVERNORATES } from '../lib/constants';
 import { addDays, todayISO, timeToMinutes } from '../lib/dates';
 import { daySlots, defaultSchedule } from '../lib/schedule';
@@ -145,27 +149,43 @@ const RX_TEMPLATES = {
   default: [{ name: 'Vitamin D3 50,000 IU', dose: '1 capsule', frequency: 'Once weekly', duration: '1 month' }],
 };
 
-export function buildSeed() {
-  const rand = mulberry32(961);
-  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-  const today = todayISO();
-  const nowIso = new Date().toISOString();
-  const ago = (days, h = 10) => { const d = new Date(); d.setDate(d.getDate() - days); d.setHours(h, 0, 0, 0); return d.toISOString(); };
+// Bump when the stored shape changes, or to drop data saved by older versions (v4: no demo data by default, v5: no invented clinics).
+export const DB_VERSION = 5;
+export const DEMO_DATA = import.meta.env?.VITE_DEMO_DATA === 'true';
 
+const ago = (days, h = 10) => { const d = new Date(); d.setDate(d.getDate() - days); d.setHours(h, 0, 0, 0); return d.toISOString(); };
+
+/** Empty store: reference data only, no people and no records. */
+export function buildBaseSeed() {
   const db = {
-    version: 3,
+    version: DB_VERSION, demo: false,
     users: [], doctors: [], clinics: [], appointments: [], prescriptions: [], notifications: [], activity: [],
     sessions: {}, resetCodes: {},
     catalog: { specialties: DEFAULT_SPECIALTIES.map((x) => ({ ...x })), insurers: DEFAULT_INSURERS.map((x) => ({ ...x })), languages: DEFAULT_LANGUAGES.map((x) => ({ ...x })) },
   };
+  // No clinics here: with the API they are loaded from the database (real places, see catalogService)
+  db.seededAt = new Date().toISOString();
+  return db;
+}
+
+/** The seed the app uses: demo data only when VITE_DEMO_DATA=true. */
+export const buildSeed = () => (DEMO_DATA ? buildDemoSeed() : buildBaseSeed());
+
+export function buildDemoSeed() {
+  const rand = mulberry32(961);
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const today = todayISO();
+  const nowIso = new Date().toISOString();
+
+  const db = { ...buildBaseSeed(), demo: true };
+  // Fictional clinics, demo only
+  CLINICS.forEach(([name, type, governorate, city, address, phone], i) => {
+    db.clinics.push({ id: `c_${i + 1}`, name, type, governorate, city, address, phone, createdAt: ago(300 - i) });
+  });
 
   const settings = (language = 'en') => ({ language, notifications: { email: true, sms: true, reminders: true, newBooking: true, marketing: false } });
 
   db.users.push({ id: 'u_admin', role: 'admin', name: 'Maurice Admin', email: 'admin@clinicfinder.lb', phone: '+9611456789', status: 'active', passwordHash: hashPassword('Admin@123'), createdAt: ago(200), settings: settings() });
-
-  CLINICS.forEach(([name, type, governorate, city, address, phone], i) => {
-    db.clinics.push({ id: `c_${i + 1}`, name, type, governorate, city, address, phone, createdAt: ago(300 - i) });
-  });
 
   PATIENTS.forEach(([first, last, gender, bloodType, allergies, insuranceId, dob, phone], i) => {
     const id = i === 0 ? 'u_patient' : `u_p${i}`;

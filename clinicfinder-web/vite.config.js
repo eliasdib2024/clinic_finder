@@ -26,5 +26,6 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/unit/**/*.test.{js,jsx}'],
     setupFiles: ['tests/setup.js'],
+    env: { VITE_DEMO_DATA: 'true' },   // the service tests run against the demo data
   },
 });

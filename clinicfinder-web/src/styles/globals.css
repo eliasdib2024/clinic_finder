@@ -539,7 +539,7 @@ p { margin: 0; }
 .doc-card h3 a::after { content: ''; position: absolute; inset: 0; }
 .doc-card { position: relative; }
 .doc-card .doc-meta { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--ink-2); }
-.doc-card .doc-meta span { display: flex; align-items: center; gap: 8px; }
+.doc-card .doc-meta > span { display: flex; align-items: center; gap: 8px; }
 .doc-card .doc-meta svg { width: 15px; height: 15px; color: var(--ink-4); flex: none; }
 .doc-card .doc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--mist); }
 .doc-card .doc-foot .btn { position: relative; z-index: 2; }
@@ -829,3 +829,81 @@ p { margin: 0; }
 /* Arabic: Noto Sans Arabic needs more line-height and weight than the Latin display serif */
 html[lang='ar'] .display, html[lang='ar'] .hello { line-height: 1.3; font-weight: 600; letter-spacing: 0; }
 html[lang='ar'] .hero h1 { font-size: clamp(38px, 5.2vw, 64px); }
+
+/* ---------------- Near me (map + distance-sorted list) ---------------- */
+.leaflet-host { width: 100%; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--mist); background: var(--surface-2); z-index: 0; }
+.leaflet-host .leaflet-popup-content { font-family: var(--font-sans); font-size: 13px; line-height: 1.4; }
+.map-pin { background: none; border: 0; }
+.map-pin span {
+  display: block; width: 26px; height: 26px; margin: 2px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: var(--teal-600); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(11, 42, 51, .35); transition: transform .15s;
+}
+.map-pin-hospital span { background: var(--rose); }
+.map-pin-dental span { background: var(--sky); }
+.map-pin-office span { background: var(--amber); }
+.map-pin-doctor span { background: var(--teal-700); }
+.map-pin-practice span { background: var(--teal-500); }
+.map-pin.is-selected span { transform: rotate(-45deg) scale(1.3); box-shadow: 0 0 0 4px rgba(20, 153, 138, .35), 0 2px 8px rgba(11, 42, 51, .4); }
+
+.near-prompt { max-width: 640px; margin: 8px auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.near-prompt h2 { margin: 0; }
+.near-prompt p { margin: 0 0 6px; max-width: 480px; }
+.near-prompt-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--teal-50); color: var(--teal-600); }
+.near-prompt-icon svg { width: 28px; height: 28px; }
+.near-or { width: 100%; display: flex; align-items: center; gap: 12px; color: var(--ink-4); font-size: 13px; margin: 10px 0 2px; }
+.near-or::before, .near-or::after { content: ''; flex: 1; height: 1px; background: var(--mist); }
+.near-city { width: 100%; display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; text-align: start; }
+@media (max-width: 640px) { .near-city { grid-template-columns: 1fr; } }
+
+.near-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 12px; }
+.near-origin { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.near-origin > svg { color: var(--teal-600); }
+.near-filters { display: flex; gap: 10px; flex-wrap: wrap; }
+.near-filters select { min-width: 170px; }
+
+.near-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
+.near-list { max-height: calc(100vh - 200px); overflow-y: auto; padding-inline-end: 4px; }
+.near-map { position: sticky; top: 84px; height: calc(100vh - 200px); min-height: 420px; display: flex; flex-direction: column; }
+.near-map .leaflet-host { flex: 1; }
+@media (max-width: 960px) {
+  .near-layout { grid-template-columns: minmax(0, 1fr); }
+  .near-map { position: static; order: -1; height: 340px; min-height: 0; }
+  .near-list { max-height: none; overflow: visible; }
+}
+
+.near-items { display: flex; flex-direction: column; gap: 10px; transition: opacity .2s; }
+.near-item {
+  display: flex; gap: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--mist); border-radius: var(--r-md);
+  box-shadow: var(--shadow-1); cursor: pointer; transition: border-color .15s, box-shadow .15s;
+}
+.near-item:hover { border-color: var(--teal-200); }
+.near-item.is-selected { border-color: var(--teal-500); box-shadow: 0 0 0 3px var(--teal-50); }
+.near-item h3 { font-size: 16px; margin: 0; line-height: 1.3; }
+.near-body { flex: 1; min-width: 0; }
+.near-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--teal-50); color: var(--teal-600); }
+.near-icon svg { width: 22px; height: 22px; }
+.near-icon.kind-hospital { background: var(--rose-50); color: var(--rose); }
+.near-icon.kind-dental { background: var(--sky-50); color: var(--sky); }
+.near-icon.kind-office { background: var(--amber-50); color: var(--amber); }
+.near-distance { flex: none; font-weight: 600; font-size: 14px; color: var(--teal-700); white-space: nowrap; }
+.near-line { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0; }
+.near-line svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.near-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.near-actions .link-btn { display: inline-flex; align-items: center; gap: 4px; }
+.practice-map { margin-top: 4px; }
+
+/* Find a doctor: location bar, map view */
+.location-bar { padding: 16px 20px; }
+.location-bar-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.location-bar-icon { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--teal-50); color: var(--teal-600); }
+.location-bar-icon svg { width: 22px; height: 22px; }
+.location-bar.is-set { padding: 10px 16px; }
+.location-bar.is-set .location-bar-icon { width: 34px; height: 34px; }
+.location-bar-alt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
+.area-picker { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1; }
+.area-picker select { min-width: 160px; flex: 1; }
+@media (max-width: 640px) { .area-picker select { min-width: 0; flex-basis: 100%; } }
+.doc-distance { color: var(--teal-700); font-weight: 600; }
+.doc-map { position: relative; }
+.doc-map-card { position: absolute; inset-inline-start: 12px; bottom: 12px; width: min(360px, calc(100% - 24px)); z-index: 500; }
+@media (max-width: 640px) { .doc-map-card { position: static; width: auto; margin-top: 12px; } }

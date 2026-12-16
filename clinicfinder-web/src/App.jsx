@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth, RequireEmailVerification, RequireOnboarding, GuestOnly, RoleRedirect } from './routes/guards';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthLayout } from './components/layout/AuthLayout';
@@ -44,6 +44,7 @@ export default function App() {
       <Route element={<PublicLayout />}>
         <Route index element={<RoleRedirect><Landing /></RoleRedirect>} />
         <Route path="find" element={<FindDoctors base="public" />} />
+        <Route path="near-me" element={<Navigate to="/find?tab=clinics" replace />} />{/* merged into Find a doctor */}
         <Route path="doctors/:id" element={<DoctorProfile base="public" />} />
         <Route path="verify" element={<VerifyPrescription />} />
         <Route path="verify/:code" element={<VerifyPrescription />} />
@@ -68,6 +69,7 @@ export default function App() {
       <Route path="patient" element={<RequireAuth roles={['patient']}><DashboardLayout role="patient" /></RequireAuth>}>
         <Route index element={<PatientOverview />} />
         <Route path="search" element={<FindDoctors base="patient" />} />
+        <Route path="near-me" element={<Navigate to="/patient/search?tab=clinics" replace />} />
         <Route path="doctors/:id" element={<DoctorProfile base="patient" />} />
         <Route path="appointments" element={<PatientAppointments />} />
         <Route path="prescriptions" element={<PatientPrescriptions />} />

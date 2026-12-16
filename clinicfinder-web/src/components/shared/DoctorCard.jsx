@@ -5,6 +5,7 @@ import { MapPin, Languages, Star, CalendarClock, Video, ShieldCheck } from 'luci
 import { Avatar, Badge } from '../ui';
 import { currency } from '../../lib/format';
 import { relativeDay, formatTime } from '../../lib/dates';
+import { formatDistance } from '../../lib/geo';
 
 export function NextSlot({ next }) {
   if (!next) return <span className="next-slot none"><CalendarClock aria-hidden />{tx('No slots in the next 3 weeks')}</span>;
@@ -21,13 +22,15 @@ export const DoctorCard = forwardRef(function DoctorCard({ doctor, to, myInsuran
           <h3><Link to={to}>{doctor.name}</Link></h3>
           <div className="small muted" style={{ marginTop: 2 }}>{tx(doctor.specialty)} · {doctor.experience}{' '}{tx('yrs experience')}</div>
           <div className="row" style={{ marginTop: 8, '--gap': '8px' }}>
-            <span className="rating"><Star aria-hidden />{doctor.rating.toFixed(1)}<span className="muted" style={{ fontWeight: 400 }}>({doctor.reviewsCount})</span></span>
+            {doctor.reviewsCount > 0
+              ? <span className="rating"><Star aria-hidden />{doctor.rating.toFixed(1)}<span className="muted" style={{ fontWeight: 400 }}>({doctor.reviewsCount})</span></span>
+              : <Badge tone="teal">{tx('New on ClinicFinder')}</Badge>}
             {doctor.videoConsult && <Badge tone="blue" icon={Video}>{tx('Video')}</Badge>}
           </div>
         </div>
       </div>
       <div className="doc-meta">
-        <span><MapPin aria-hidden /><bdi>{doctor.location.name}</bdi>, {tx(doctor.city)}</span>
+        <span><MapPin aria-hidden /><span><bdi>{doctor.location.name}</bdi>, {tx(doctor.city)}{doctor.distanceKm != null && !(doctor.distanceApprox && doctor.distanceKm < 1) && <strong className="doc-distance">{' · '}{doctor.distanceApprox ? tx('about {0} away (town centre)', { 0: formatDistance(doctor.distanceKm) }) : tx('{0} away', { 0: formatDistance(doctor.distanceKm) })}</strong>}</span></span>
         <span><Languages aria-hidden />{doctor.languageNames.join(', ')}</span>
         {accepts && <span style={{ color: 'var(--teal-700)', fontWeight: 600 }}><ShieldCheck aria-hidden style={{ color: 'var(--teal-600)' }} />{tx('Accepts your insurance')}</span>}
       </div>

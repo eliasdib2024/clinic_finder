@@ -33,6 +33,10 @@ tags:
     description: Doctor sign-up, practice profile, and verification by an administrator
   - name: Users
     description: The signed-in user's account (all roles) and account administration
+  - name: Nearby
+    description: The closest real clinics and verified doctors to a point in Lebanon (public)
+  - name: Directory
+    description: The verified doctors patients can find – "Find a doctor" (public)
 
 paths:
   # ───────────────────────────────────────────── Lookups
@@ -45,6 +49,95 @@ paths:
         "200":
           description: Specialties, governorates with their cities, insurances, blood types, languages, genders, clinics
           content: { application/json: { schema: { $ref: "#/components/schemas/Lookups" } } }
+
+  # ───────────────────────────────────────────── Nearby
+  /nearby/clinics:
+    get:
+      tags: [Nearby]
+      summary: Real clinics, hospitals and dental clinics near a point, nearest first
+      description: |
+        Places imported from OpenStreetMap (`npm run clinics:import`), so the data is © OpenStreetMap contributors (ODbL)
+        and must be credited where it is shown. The position is only used to answer – it is never stored.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Lat"
+        - $ref: "#/components/parameters/Lng"
+        - $ref: "#/components/parameters/RadiusKm"
+        - $ref: "#/components/parameters/NearbyLimit"
+        - { name: type, in: query, schema: { type: string, enum: [hospital, medical-center, private, polyclinic, dental] }, description: "private = doctors' offices" }
+      responses:
+        "200":
+          description: Places inside the radius, nearest first (`total` counts all of them, `items` holds the first `limit`)
+          content: { application/json: { schema: { $ref: "#/components/schemas/NearbyClinics" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /nearby/doctors:
+    get:
+      tags: [Nearby]
+      summary: Verified doctors near a point, nearest first
+      description: |
+        Only approved doctors with an active account and a confirmed email. A doctor is placed at their listed clinic,
+        or at the pin of their own practice (doctors without either are not listed).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Lat"
+        - $ref: "#/components/parameters/Lng"
+        - $ref: "#/components/parameters/RadiusKm"
+        - $ref: "#/components/parameters/NearbyLimit"
+        - { name: specialtyId, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Doctors inside the radius, nearest first
+          content: { application/json: { schema: { $ref: "#/components/schemas/NearbyDoctors" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Directory
+  /directory/doctors:
+    get:
+      tags: [Directory]
+      summary: Verified doctors matching the filters
+      description: |
+        Only approved doctors with an active account and a confirmed email. Every filter is optional.
+        With `lat`/`lng` each doctor gets `distanceKm` and the list is sorted nearest first. A doctor who has not set
+        an exact location yet is measured to the centre of their town (`distanceApprox: true`).
+        Returns at most 500 doctors (no paging yet – the website pages and sorts the list itself).
+      security: []
+      parameters:
+        - { name: specialtyId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: governorateId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: cityId, in: query, schema: { type: integer, minimum: 1 }, description: "For a clinic doctor, the clinic's city" }
+        - { name: minFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
+        - { name: maxFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
+        - { name: languageIds, in: query, schema: { type: string, examples: ["1,4"] }, description: Comma-separated – the doctor speaks ALL of them }
+        - { name: insuranceIds, in: query, schema: { type: string, examples: ["1,5"] }, description: Comma-separated – the doctor accepts ANY of them }
+        - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 5 } }
+        - { name: minExperience, in: query, schema: { type: integer, minimum: 0, maximum: 60 } }
+        - { name: video, in: query, schema: { type: boolean } }
+        - { name: lat, in: query, schema: { type: number, minimum: 33.0, maximum: 34.75 }, description: With lng }
+        - { name: lng, in: query, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: With lat }
+        - { name: withinKm, in: query, schema: { type: number, minimum: 0.5, maximum: 200 }, description: Needs lat/lng }
+      responses:
+        "200":
+          description: Matching doctors
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  centre: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+                  items: { type: array, items: { $ref: "#/components/schemas/PublicDoctor" } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /directory/doctors/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Directory]
+      summary: One verified doctor's public profile
+      security: []
+      responses:
+        "200":
+          description: The doctor
+          content: { application/json: { schema: { $ref: "#/components/schemas/PublicDoctor" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   # ───────────────────────────────────────────── Auth
   /auth/login:
@@ -286,7 +379,8 @@ paths:
       tags: [Doctors]
       summary: Practice profile
       description: |
-        `clinicId` = a listed clinic (its city is used) or `null` = own practice (then `practice` and `cityId` are required).
+        `clinicId` = a listed clinic (its city and position are used) or `null` = own practice (then `practice` and `cityId` are required).
+        `location` = where the own practice is on the map, so patients find it in `GET /nearby/doctors` (`null` removes it).
         `languageIds`, `insuranceIds` and `education` replace the whole list.
       requestBody:
         required: true
@@ -297,6 +391,7 @@ paths:
               clinicId: null
               practice: { name: Khoury Clinic, address: "Bliss Street, Bldg 7", phone: "01 234 567" }
               cityId: 2
+              location: { latitude: 33.8985, longitude: 35.4832 }
               fee: 60
               experience: 12
               videoConsult: true
@@ -502,6 +597,10 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Lat: { name: lat, in: query, required: true, schema: { type: number, minimum: 33.0, maximum: 34.75 }, description: Latitude inside Lebanon, example: 33.8961 }
+    Lng: { name: lng, in: query, required: true, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: Longitude inside Lebanon, example: 35.4828 }
+    RadiusKm: { name: radiusKm, in: query, schema: { type: number, minimum: 0.5, maximum: 100, default: 10 } }
+    NearbyLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
 
   responses:
     Session:
@@ -567,6 +666,12 @@ components:
               in: { type: string, enum: [body, params, query] }
               field: { type: string, examples: [email] }
               message: { type: string }
+    Point:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, examples: [33.8961] }
+        longitude: { type: number, examples: [35.4828] }
     Ref:
       type: object
       required: [id, name]
@@ -707,9 +812,13 @@ components:
                 phone: { type: [string, "null"] }
                 city: { $ref: "#/components/schemas/Ref" }
                 governorate: { $ref: "#/components/schemas/Ref" }
+                location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
         practiceName: { type: string }
         practiceAddress: { type: string }
         practicePhone: { type: [string, "null"] }
+        location:
+          description: Own practice pin (null for a listed clinic, or not set yet)
+          oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }]
         fee: { type: number, description: USD }
         experience: { type: integer, description: years }
         bio: { type: [string, "null"] }
@@ -772,6 +881,16 @@ components:
             address: { type: string, minLength: 3, maxLength: 255 }
             phone: { oneOf: [{ $ref: "#/components/schemas/Phone" }, { type: "null" }] }
         cityId: { type: integer, minimum: 1, description: own practice only }
+        location:
+          description: Own practice only – must be inside Lebanon. null removes the pin.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [latitude, longitude]
+              properties:
+                latitude: { type: number, minimum: 33.0, maximum: 34.75 }
+                longitude: { type: number, minimum: 35.05, maximum: 36.7 }
         languageIds: { type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: { type: integer, minimum: 1 } }
         insuranceIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: integer, minimum: 1 } }
         education:
@@ -908,7 +1027,14 @@ components:
             properties:
               id: { type: integer }
               name: { type: string, examples: [Beirut] }
-              cities: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+              cities:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer }
+                    name: { type: string }
+                    location: { description: Town centre, oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
         insurances: { type: array, items: { $ref: "#/components/schemas/Ref" } }
         bloodTypes: { type: array, items: { $ref: "#/components/schemas/Ref" } }
         languages: { type: array, items: { $ref: "#/components/schemas/Ref" } }
@@ -923,8 +1049,83 @@ components:
               type: { type: string, examples: [Medical center] }
               address: { type: string }
               phone: { type: [string, "null"] }
+              location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
               city: { $ref: "#/components/schemas/Ref" }
               governorate: { $ref: "#/components/schemas/Ref" }
+
+    # ---------- nearby
+    NearbyClinics:
+      type: object
+      properties:
+        centre: { $ref: "#/components/schemas/Point" }
+        radiusKm: { type: number }
+        total: { type: integer }
+        attribution: { type: string, examples: ["Clinic data © OpenStreetMap contributors (ODbL)"] }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string, examples: [American University Hospital] }
+              type: { type: string, examples: [Hospital] }
+              address: { type: [string, "null"] }
+              phone: { type: [string, "null"] }
+              website: { type: [string, "null"] }
+              openingHours: { type: [string, "null"], description: OpenStreetMap opening_hours syntax, examples: ["Mo-Fr 08:00-17:00", "24/7"] }
+              location: { $ref: "#/components/schemas/Point" }
+              distanceKm: { type: number, examples: [0.46] }
+              city: { $ref: "#/components/schemas/Ref" }
+              governorate: { $ref: "#/components/schemas/Ref" }
+              doctors: { type: integer, description: Verified ClinicFinder doctors who practise here }
+              source:
+                type: [object, "null"]
+                properties: { name: { type: string }, url: { type: string } }
+    NearbyDoctors:
+      type: object
+      properties:
+        centre: { $ref: "#/components/schemas/Point" }
+        radiusKm: { type: number }
+        total: { type: integer }
+        attribution: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/PublicDoctor" } }
+    PublicDoctor:
+      type: object
+      description: A doctor as patients see them (no email, personal phone or license number)
+      properties:
+        id: { type: integer }
+        userId: { type: integer }
+        name: { type: string }
+        gender: { oneOf: [{ $ref: "#/components/schemas/Ref" }, { type: "null" }] }
+        specialty:
+          type: object
+          properties: { id: { type: integer }, name: { type: string }, icon: { type: [string, "null"] } }
+        fee: { type: number }
+        experience: { type: integer }
+        rating: { type: number }
+        reviewsCount: { type: integer }
+        videoConsult: { type: boolean }
+        bio: { type: [string, "null"] }
+        languages: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+        insurances: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+        education:
+          type: array
+          items: { type: object, properties: { degree: { type: string }, institution: { type: string }, year: { type: integer } } }
+        practice:
+          type: object
+          properties:
+            kind: { type: string, enum: [clinic, own] }
+            clinicId: { type: [integer, "null"] }
+            name: { type: string }
+            address: { type: [string, "null"] }
+            phone: { type: [string, "null"] }
+            type: { type: [string, "null"], description: Clinic type (listed clinic only) }
+        location: { description: Where the doctor practises; null when not set yet, oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        distanceKm: { type: [number, "null"], description: Only when a position was sent }
+        distanceApprox: { type: boolean, description: true when measured to the centre of the doctor's town }
+        city: { $ref: "#/components/schemas/Ref" }
+        governorate: { $ref: "#/components/schemas/Ref" }
+        verifiedAt: { type: [string, "null"], format: date-time }
 
 # Every operation needs a token unless it says `security: []`
 security:

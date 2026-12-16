@@ -19,7 +19,9 @@ Requires Node 18+ (tested on Node 22).
 
 ### Demo accounts
 
-These are also one-click buttons on the sign-in screen.
+The app shows **real data only** by default. The fictional doctors, patients and bookings below are loaded only when
+`VITE_DEMO_DATA=true` is set in `.env` (and `VITE_API_URL` is empty); the unit and e2e tests turn this on automatically.
+In demo mode these are also one-click buttons on the sign-in screen.
 
 | Role    | Email                      | Password      |
 |---------|----------------------------|---------------|
@@ -29,7 +31,7 @@ These are also one-click buttons on the sign-in screen.
 
 Every seeded doctor can also sign in with `Doctor@123` (e.g. `lina.khoury@clinicfinder.lb`), and every seeded patient with `Patient@123`.
 
-**Reset the demo data:** go to *Settings → Account → Reset demo data*, or delete the `clinicfinder_db_v1` key from localStorage. Bookings in the seed are generated relative to today, so the demo always has a "today", an upcoming week and a history.
+**Reset the demo data** (demo mode only): go to *Settings → Account → Reset demo data*, or delete the `clinicfinder_db_v1` key from localStorage. Bookings in the seed are generated relative to today, so the demo always has a "today", an upcoming week and a history.
 
 ---
 

@@ -77,7 +77,8 @@ function upsertMockUser(db, apiUser) {
       governorate: appGovernorateId(d.governorate?.name),
       city: d.city?.name ?? '',
       // Practice profile – the database is the source of truth
-      clinicId: appClinicId(d.clinic?.name),
+      clinicId: appClinicId(d.clinic),
+      pin: d.location ?? null,   // own-practice map pin { latitude, longitude } (a listed clinic has its own)
       practice: { name: d.practiceName || '', address: d.practiceAddress || '', phone: d.practicePhone || '' },
       fee: d.fee,
       experience: d.experience ?? 0,
@@ -134,3 +135,61 @@ export function mirrorDoctorApplications(applications) {
     return db.doctors.find((d) => d.userId === user.id).id;
   }), { latency: 0 });
 }
+
+// ---- public directory (Find a doctor) ----
+
+/** Browser id of a doctor from the database: stable, so a profile link works in any browser. */
+export const publicDoctorId = (apiDoctorId) => `d_api_${apiDoctorId}`;
+export const apiIdOfPublicDoctor = (id) => { const m = /^d_api_(\d+)$/.exec(String(id)); return m ? Number(m[1]) : null; };
+
+/**
+ * Copies public doctors (GET /directory/doctors) into the browser store so the profile and booking pages,
+ * which still read it, show the same doctors. Never touches the signed-in user's own session.
+ * Returns the browser ids, in the same order.
+ */
+export function mirrorPublicDoctors(items) {
+  return request((db) => items.map((p) => {
+    let doctor = db.doctors.find((d) => d.apiId === p.id);
+    let user = doctor && db.users.find((u) => u.id === doctor.userId);
+    if (!user) user = db.users.find((u) => u.apiId === p.userId && u.role === 'doctor');
+    if (!user) {
+      user = { id: `u_api_${p.userId}`, apiId: p.userId, role: 'doctor', email: '', phone: '', passwordHash: '', createdAt: p.verifiedAt || new Date().toISOString(), settings: { language: 'en', notifications: {} } };
+      db.users.push(user);
+    }
+    Object.assign(user, { name: p.name, status: 'active', emailVerified: true, gender: appGender(p.gender) || user.gender || '' });
+    if (!doctor) {
+      doctor = {
+        id: publicDoctorId(p.id), userId: user.id, schedule: defaultSchedule(), slotLength: 30, autoConfirm: false, blockedDates: [],
+        createdAt: p.verifiedAt || new Date().toISOString(),
+      };
+      db.doctors.push(doctor);
+    }
+    Object.assign(doctor, {
+      apiId: p.id,
+      specialtyId: appSpecialtyId(p.specialty?.name),
+      governorate: appGovernorateId(p.governorate?.name),
+      city: p.city?.name ?? '',
+      clinicId: p.practice.kind === 'clinic' ? appClinicId({ id: p.practice.clinicId }) : null,
+      practice: { name: p.practice.name || '', address: p.practice.address || '', phone: p.practice.phone || '' },
+      fee: p.fee, experience: p.experience ?? 0, bio: p.bio || '', videoConsult: !!p.videoConsult,
+      rating: p.rating ?? 0, reviewsCount: p.reviewsCount ?? 0,
+      languages: (p.languages || []).map((l) => appLanguageId(l.name)).filter(Boolean),
+      insurances: (p.insurances || []).map((i) => appInsurerId(i.name)).filter(Boolean),
+      education: p.education || [],
+      pin: p.practice.kind === 'own' ? p.location : null,
+      position: p.location,                     // where the doctor practises (clinic or own pin), null if not set
+      verification: { ...(doctor.verification || {}), status: 'approved' },
+    });
+    return doctor.id;
+  }), { latency: 0 });
+}
+
+/** A database doctor who is no longer public (suspended, not approved…): hide the browser copy too. */
+export function hidePublicDoctor(apiDoctorId) {
+  return request((db) => {
+    const me = db.sessions[getToken()]?.userId;
+    const d = db.doctors.find((x) => x.apiId === apiDoctorId);
+    if (d && d.userId !== me) d.verification = { ...(d.verification || {}), status: 'hidden' };
+  }, { latency: 0 });
+}
+

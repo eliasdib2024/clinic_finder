@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { email, fullName, phone, newPassword, id, pagination, language } from './common.schemas.js';
+import { latitude, longitude } from './nearby.schemas.js';
 
 // POST /doctors – create a doctor account (application waits for an administrator)
 export const registerDoctorBody = z.object({
@@ -57,6 +58,8 @@ export const updateMyProfileBody = z.object({
     phone: phone.nullable().optional(),
   }).strict(),
   cityId: id,
+  // Own practice only: where patients find it on the map (null removes the pin). A listed clinic has its own position.
+  location: z.object({ latitude, longitude }).strict().nullable(),
   languageIds: uniqueIds('languages').min(1, 'Select at least one language.'),
   insuranceIds: uniqueIds('insurances'),
   education: z.array(educationItem).max(10, 'At most 10 degrees.'),

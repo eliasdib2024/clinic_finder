@@ -79,6 +79,7 @@ export async function updateDoctorProfile(p) {
       phone: String(p.practice.phone || '').trim() || null,
     };
     if (p.city) body.cityId = await cityIdFor(p.governorate, p.city);
+    if ('pin' in p) body.location = p.pin ? { latitude: p.pin.latitude, longitude: p.pin.longitude } : null;
   }
   if ('languages' in p) body.languageIds = await languageIdsFor(p.languages);
   if ('insurances' in p) body.insuranceIds = await insuranceIdsFor(p.insurances);

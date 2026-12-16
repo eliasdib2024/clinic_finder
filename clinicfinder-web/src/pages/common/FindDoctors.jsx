@@ -1,8 +1,10 @@
 import { tx } from '../../lib/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, X, RotateCcw, SearchX, ShieldCheck } from 'lucide-react';
-import { Button, Field, Input, Select, ChipSelect, Segmented, Switch, Drawer, SkeletonCards, EmptyState, ErrorState } from '../../components/ui';
+import { Search, SlidersHorizontal, X, RotateCcw, SearchX, ShieldCheck, List, Map as MapIcon, Stethoscope, Building2 } from 'lucide-react';
+import { Button, Field, Input, Select, ChipSelect, Segmented, Switch, Drawer, SkeletonCards, EmptyState, ErrorState, Tabs } from '../../components/ui';
+import { useOrigin, LocationBar, NearbyClinics, MapBox, RADII } from '../../components/shared/Nearby';
+import { formatDistance } from '../../lib/geo';
 import { DoctorCard } from '../../components/shared/DoctorCard';
 import { useCatalog } from '../../context/CatalogContext';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +14,7 @@ import { GOVERNORATES, citiesOf, governorateName } from '../../lib/constants';
 import { currency } from '../../lib/format';
 
 const LIST_KEYS = ['languages', 'insurances'];
-const ALL_KEYS = ['q', 'specialty', 'governorate', 'city', 'minFee', 'maxFee', 'languages', 'insurances', 'myInsurance', 'availability', 'minRating', 'minExperience', 'video', 'sort', 'page'];
+const ALL_KEYS = ['q', 'specialty', 'governorate', 'city', 'within', 'minFee', 'maxFee', 'languages', 'insurances', 'myInsurance', 'availability', 'minRating', 'minExperience', 'video', 'sort', 'page'];
 
 function readFilters(params) {
   const f = {};
@@ -24,7 +26,7 @@ function readFilters(params) {
   return f;
 }
 
-function FilterPanel({ filters, update, canMyInsurance, myInsuranceName }) {
+function FilterPanel({ filters, update, canMyInsurance, myInsuranceName, hasOrigin }) {
   const { specialties, languages, insurers } = useCatalog();
   const [minFee, setMinFee] = useState(filters.minFee || '');
   const [maxFee, setMaxFee] = useState(filters.maxFee || '');
@@ -42,6 +44,13 @@ function FilterPanel({ filters, update, canMyInsurance, myInsuranceName }) {
         <h4>{tx('Specialty')}</h4>
         <Select aria-label={tx('Specialty')} value={filters.specialty || ''} onChange={(e) => update({ specialty: e.target.value })} placeholder={tx('All specialties')} options={specialties} />
       </div>
+      {hasOrigin && (
+        <div className="filter-group">
+          <h4>{tx('Distance')}</h4>
+          <Select aria-label={tx('Distance')} value={filters.within || ''} onChange={(e) => update({ within: e.target.value })} placeholder={tx('Any distance')}
+            options={RADII.map((r) => ({ value: String(r), label: tx('Within {0} km', { 0: r }) }))} />
+        </div>
+      )}
       <div className="filter-group">
         <h4>{tx('Location')}</h4>
         <Select aria-label={tx('Governorate')} value={filters.governorate || ''} onChange={(e) => update({ governorate: e.target.value, city: '' })} placeholder={tx('All governorates')} options={GOVERNORATES} />
@@ -97,6 +106,13 @@ export default function FindDoctors({ base = 'patient' }) {
   const dq = useDebounce(q, 300);
   const [drawer, setDrawer] = useState(false);
   const myIns = user?.role === 'patient' ? user.patient?.insuranceId : null;
+  const geo = useOrigin();
+  const { origin } = geo;
+  const tab = params.get('tab') === 'clinics' ? 'clinics' : 'doctors';
+  const view = params.get('view') === 'map' ? 'map' : 'list';
+  const defaultSort = origin ? 'nearest' : 'recommended';
+  const sort = filters.sort && (filters.sort !== 'nearest' || origin) ? filters.sort : defaultSort;
+  const [selectedId, setSelectedId] = useState(null);
 
   const update = (patch, { resetPage = true } = {}) => {
     const next = new URLSearchParams(params);
@@ -104,19 +120,27 @@ export default function FindDoctors({ base = 'patient' }) {
       const val = Array.isArray(v) ? v.join(',') : v;
       if (val === '' || val === undefined || val === null) next.delete(k); else next.set(k, val);
     }
-    if (resetPage && !('page' in patch)) next.delete('page');
+    if (resetPage && !('page' in patch) && !('tab' in patch) && !('view' in patch)) next.delete('page');
     setParams(next, { replace: true });
   };
 
   useEffect(() => { if ((dq || '') !== (filters.q || '')) update({ q: dq.trim() }); /* eslint-disable-next-line */ }, [dq]);
   useEffect(() => { setQ(filters.q || ''); }, [filters.q]);
 
-  const { data, loading, error, reload } = useAsync(() => searchDoctors({ ...filters, myInsurance: !!filters.myInsurance, video: !!filters.video, pageSize: 12 }), [params.toString()]);
+  const searchKey = (() => { const k = new URLSearchParams(params); k.delete('tab'); k.delete('view'); return k.toString(); })();
+  const { data, loading, error, reload } = useAsync(
+    () => searchDoctors(
+      { ...filters, sort, myInsurance: !!filters.myInsurance, video: !!filters.video, pageSize: view === 'map' ? 100 : 12, page: view === 'map' ? 1 : filters.page },
+      { origin, withinKm: origin && filters.within ? Number(filters.within) : undefined },
+    ),
+    [searchKey, origin?.latitude, origin?.longitude, sort, view],
+  );
 
   const chips = [];
   if (filters.specialty) chips.push(['specialty', catalog.specialtyName(filters.specialty)]);
   if (filters.governorate) chips.push(['governorate', governorateName(filters.governorate)]);
   if (filters.city) chips.push(['city', filters.city]);
+  if (filters.within && origin) chips.push(['within', tx('Within {0} km', { 0: filters.within })]);
   if (filters.availability) chips.push(['availability', filters.availability === 'today' ? 'Available today' : 'Within 7 days']);
   if (filters.minFee || filters.maxFee) chips.push([['minFee', 'maxFee'], `${filters.minFee ? currency(filters.minFee) : '$0'} – ${filters.maxFee ? currency(filters.maxFee) : 'any'}`]);
   (filters.languages || []).forEach((l) => chips.push([`languages:${l}`, catalog.languageName(l)]));
@@ -131,10 +155,22 @@ export default function FindDoctors({ base = 'patient' }) {
     if (key.includes(':')) { const [k, id] = key.split(':'); return update({ [k]: (filters[k] || []).filter((x) => x !== id) }); }
     return update({ [key]: '', ...(key === 'governorate' ? { city: '' } : {}) });
   };
-  const resetAll = () => { setQ(''); setParams(filters.sort ? { sort: filters.sort } : {}, { replace: true }); };
+  const resetAll = () => {
+    setQ('');
+    const keep = {};
+    if (filters.sort) keep.sort = filters.sort;
+    if (tab !== 'doctors') keep.tab = tab;
+    if (view !== 'list') keep.view = view;
+    setParams(keep, { replace: true });
+  };
   const profilePath = (id) => (base === 'public' ? `/doctors/${id}` : `/patient/doctors/${id}`);
   const page = Number(filters.page) || 1;
-  const panelProps = { filters, update, canMyInsurance: !!myIns, myInsuranceName: myIns ? catalog.insurerName(myIns) : '' };
+  const panelProps = { filters, update, canMyInsurance: !!myIns, myInsuranceName: myIns ? catalog.insurerName(myIns) : '', hasOrigin: !!origin };
+  const sortOptions = SORTS.filter((o) => !o.needsLocation || origin).map((o) => ({ value: o.id, label: o.label }));
+  const mapMarkers = (data?.items ?? []).filter((d) => d.position).map((d) => ({
+    id: d.id, position: d.position, kind: 'doctor', title: d.name,
+    subtitle: [tx(d.specialty), d.distanceKm != null ? formatDistance(d.distanceKm) : ''].filter(Boolean).join(' · '),
+  }));
 
   const body = (
     <>
@@ -147,7 +183,9 @@ export default function FindDoctors({ base = 'patient' }) {
         </div>
         <div className="row" style={{ '--gap': '8px' }}>
           <label htmlFor="sort" className="small muted nowrap">{tx('Sort by')}</label>
-          <Select id="sort" value={filters.sort || 'recommended'} onChange={(e) => update({ sort: e.target.value === 'recommended' ? '' : e.target.value })} options={SORTS} style={{ width: 200 }} />
+          <Select id="sort" value={sort} onChange={(e) => update({ sort: e.target.value === defaultSort ? '' : e.target.value })} options={sortOptions} style={{ width: 200 }} />
+          <Segmented label={tx('View')} value={view} onChange={(v) => update({ view: v === 'list' ? '' : v })}
+            options={[{ value: 'list', label: 'List', icon: List }, { value: 'map', label: 'Map', icon: MapIcon }]} />
         </div>
       </div>
       {chips.length > 0 && (
@@ -170,6 +208,13 @@ export default function FindDoctors({ base = 'patient' }) {
         <div className="panel"><EmptyState icon={SearchX} title={tx('No doctors match these filters')} action={<Button variant="secondary" icon={RotateCcw} onClick={resetAll}>{tx('Reset filters')}</Button>}>{tx(
           'Try a nearby governorate, widen the fee range or remove a language filter.'
         )}</EmptyState></div>
+      ) : view === 'map' ? (
+        <div className="doc-map">
+          <MapBox user={origin} accuracy={origin?.source === 'gps' ? origin.accuracy : null} markers={mapMarkers} selectedId={selectedId}
+            onSelect={setSelectedId} label={tx('Map of results')} userLabel={tx(origin?.source === 'gps' ? 'You are here' : 'Search point')} height={560} />
+          {selectedId && (() => { const d = data.items.find((x) => x.id === selectedId); return d && <div className="doc-map-card"><DoctorCard doctor={d} to={profilePath(d.id)} myInsurance={myIns} /></div>; })()}
+          {mapMarkers.length < data.items.length && <p className="tiny muted" style={{ marginTop: 8 }}>{tx('{0} of these doctors have not set their practice location yet, so they are not on the map.', { 0: data.items.length - mapMarkers.length })}</p>}
+        </div>
       ) : (
         <>
           <div className="doc-grid" style={{ opacity: loading ? 0.55 : 1, transition: 'opacity .2s' }}>
@@ -189,7 +234,12 @@ export default function FindDoctors({ base = 'patient' }) {
     </>
   );
 
-  const content = (
+  const tabs = (
+    <Tabs label={tx('What to show')} value={tab} onChange={(v) => update({ tab: v === 'doctors' ? '' : v })}
+      tabs={[{ id: 'doctors', label: 'Doctors', icon: Stethoscope }, { id: 'clinics', label: 'Clinics & hospitals', icon: Building2 }]} />
+  );
+  const top = <div className="stack" style={{ '--gap': '14px', marginBottom: 18 }}><LocationBar {...geo} />{tabs}</div>;
+  const doctors = (
     <div className="search-layout">
       <aside className="panel panel-flush filters desktop" aria-label={tx('Filters')}>
         <div className="row between" style={{ padding: '16px 20px', borderBottom: '1px solid var(--mist)' }}>
@@ -204,6 +254,7 @@ export default function FindDoctors({ base = 'patient' }) {
       </Drawer>
     </div>
   );
+  const content = <>{top}{tab === 'clinics' ? <NearbyClinics origin={origin} setOrigin={geo.setOrigin} /> : doctors}</>;
 
   if (base === 'public') {
     return (

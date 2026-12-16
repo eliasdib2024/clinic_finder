@@ -7,6 +7,7 @@ import { useAuth, homeFor } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
 import { isApiConfigured } from '../../services/http';
+import { DEMO_DATA } from '../../services/seed';
 import { email as vEmail, required, validate } from '../../lib/validators';
 
 const DEMO = [
@@ -71,7 +72,7 @@ export default function Login() {
         <Button type="submit" size="lg" block loading={busy}>{tx('Sign in')}</Button>
       </form>
       {/* Demo accounts exist only in the browser mock, not in the real database */}
-      {!isApiConfigured() && (
+      {DEMO_DATA && !isApiConfigured() && (
       <div className="demo-box">
         <div className="small strong" style={{ marginBottom: 4 }}>{tx('Try a demo account')}</div>
         <p className="tiny muted" style={{ marginBottom: 10 }}>{tx('Demo sign-in runs in your browser only — it isn’t production security.')}</p>

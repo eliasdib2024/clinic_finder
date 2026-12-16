@@ -236,6 +236,8 @@ model Doctor {
   practiceName            String             @map("practice_name") @db.VarChar(150)
   practiceAddress         String             @map("practice_address") @db.VarChar(255)
   practicePhone           String?            @map("practice_phone") @db.VarChar(20)
+  latitude                Float?             @map("practice_latitude") // own practice only: the pin the doctor drops (a listed clinic has its own)
+  longitude               Float?             @map("practice_longitude")
   fee                     Decimal            @map("doctor_fee") @db.Decimal(10, 2) // USD
   experience              Int                @default(0) @map("doctor_experience") // years
   bio                     String?            @map("doctor_bio") @db.Text
@@ -327,17 +329,24 @@ model DoctorEducation {
 
 model Clinic {
   id           Int      @id @default(autoincrement()) @map("clinic_id")
-  name         String   @unique @map("clinic_name") @db.VarChar(150)
+  name         String   @map("clinic_name") @db.VarChar(150) // not unique: real places share names ("Dental Clinic")
   clinicTypeId Int      @map("clinic_type_id")
-  cityId       Int      @map("city_id")
-  address      String   @map("clinic_address") @db.VarChar(255)
+  cityId       Int      @map("city_id") // nearest listed city – used by the city/governorate filters
+  address      String   @map("clinic_address") @db.VarChar(255) // "" when the source has no street address
   phone        String?  @map("clinic_phone") @db.VarChar(20)
+  latitude     Float?   @map("clinic_latitude")
+  longitude    Float?   @map("clinic_longitude")
+  website      String?  @map("clinic_website") @db.VarChar(255)
+  openingHours String?  @map("clinic_opening_hours") @db.VarChar(255) // OpenStreetMap opening_hours syntax
+  osmId        String?  @unique @map("clinic_osm_id") @db.VarChar(30) // e.g. "node/123" – set for clinics imported from OpenStreetMap
+  importedAt   DateTime? @map("clinic_imported_at") @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   clinicType ClinicType @relation(fields: [clinicTypeId], references: [id], onDelete: Restrict)
   city       City       @relation(fields: [cityId], references: [id], onDelete: Restrict)
   doctors    Doctor[]
 
+  @@index([latitude, longitude])
   @@map("clinics")
 }
 
@@ -353,6 +362,8 @@ model City {
   id            Int    @id @default(autoincrement()) @map("city_id")
   governorateId Int    @map("governorate_id")
   name          String @map("city_name") @db.VarChar(100)
+  latitude      Float? @map("city_latitude") // town centre – the starting point when a user picks a city instead of sharing their location
+  longitude     Float? @map("city_longitude")
 
   governorate Governorate @relation(fields: [governorateId], references: [id], onDelete: Restrict)
   clinics     Clinic[]

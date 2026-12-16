@@ -64,6 +64,7 @@ export const CLINIC_TYPES = [
   { id: 'medical-center', name: 'Medical center' },
   { id: 'hospital', name: 'Hospital' },
   { id: 'polyclinic', name: 'Polyclinic' },
+  { id: 'dental', name: 'Dental clinic' },
 ];
 
 export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];

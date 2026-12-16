@@ -2,6 +2,7 @@
 // Never returns passwordHash, reset codes or verification tokens.
 const day = (d) => (d ? d.toISOString().slice(0, 10) : null);
 const ref = (row) => (row ? { id: row.id, name: row.name } : null);
+const point = (latitude, longitude) => (latitude != null && longitude != null ? { latitude, longitude } : null);
 const governorateOf = (city) => (city?.governorate ? { id: city.governorate.id, name: city.governorate.name } : null);
 
 export function toPatientDto(p) {
@@ -31,11 +32,12 @@ export function toDoctorDto(d) {
     city: ref(d.city),
     clinic: d.clinic ? {
       id: d.clinic.id, name: d.clinic.name, address: d.clinic.address, phone: d.clinic.phone,
-      city: ref(d.clinic.city), governorate: governorateOf(d.clinic.city),
+      city: ref(d.clinic.city), governorate: governorateOf(d.clinic.city), location: point(d.clinic.latitude, d.clinic.longitude),
     } : null,                                    // null = own practice (practiceName/Address/Phone below)
     practiceName: d.practiceName,
     practiceAddress: d.practiceAddress,
     practicePhone: d.practicePhone,
+    location: point(d.latitude, d.longitude),    // own practice pin (null for a listed clinic, or not set yet)
     fee: Number(d.fee),
     experience: d.experience,
     bio: d.bio,
@@ -92,3 +94,37 @@ export function toDoctorApplicationDto(d) {
 export const page = (items, total, { page, pageSize }) => ({
   items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)),
 });
+
+// A doctor as patients and guests see them (no email, no personal phone, no license number).
+// `position` is where the doctor practises: their listed clinic, or the pin of their own practice.
+export const positionOf = (d) => point(d.clinic ? d.clinic.latitude : d.latitude, d.clinic ? d.clinic.longitude : d.longitude);
+
+export function toPublicDoctorDto(d, { distanceKm, distanceApprox = false } = {}) {
+  const city = d.clinic?.city ?? d.city;
+  return {
+    id: d.id,
+    userId: d.userId,
+    name: d.user.fullName,
+    gender: d.user.gender ? { id: d.user.gender.id, name: d.user.gender.desc } : null,
+    specialty: { id: d.specialty.id, name: d.specialty.name, icon: d.specialty.icon },
+    fee: Number(d.fee),
+    experience: d.experience,
+    rating: Number(d.rating),
+    reviewsCount: d.reviewsCount,
+    videoConsult: d.videoConsult,
+    bio: d.bio,
+    languages: (d.languages ?? []).map((l) => ref(l.language)),
+    insurances: (d.insurances ?? []).map((i) => ref(i.insurance)),
+    education: (d.educations ?? []).map(({ degree, institution, year }) => ({ degree, institution, year })),
+    practice: d.clinic
+      ? { kind: 'clinic', clinicId: d.clinic.id, name: d.clinic.name, address: d.clinic.address || null, phone: d.clinic.phone, type: d.clinic.clinicType?.desc ?? null }
+      : { kind: 'own', clinicId: null, name: d.practiceName, address: d.practiceAddress || null, phone: d.practicePhone, type: null },
+    location: positionOf(d),            // null when the doctor has not set where they practise yet
+    distanceKm: distanceKm ?? null,     // only when the request gave a position
+    distanceApprox: distanceKm != null && distanceApprox,   // true: measured to the centre of the doctor's town (no exact location yet)
+    city: ref(city),
+    governorate: governorateOf(city),
+    verifiedAt: d.verificationReviewedAt,
+  };
+}
+

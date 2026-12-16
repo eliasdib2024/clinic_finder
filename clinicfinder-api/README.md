@@ -83,6 +83,19 @@ This applies every migration in `prisma/migrations`:
 
 - `..._init` creates the 28 tables, enums, indexes and foreign keys.
 - `..._check_constraints` adds the business rules Prisma cannot express in the schema, such as slot length 15–60 minutes, rating 0–5, and a follow-up date after the prescription date.
+- `..._locations` adds GPS coordinates to cities, clinics and own practices (for "near me"), and removes the invented clinics older versions seeded.
+
+Then fill the reference data and import the real clinics:
+
+```bash
+npm run db:seed          # specialties, cities (with their coordinates), insurances… and the first administrator
+npm run clinics:import   # real hospitals, clinics, doctors' offices and dental clinics of Lebanon from OpenStreetMap
+```
+
+`clinics:import` downloads the data from the public Overpass API (it retries other servers when one is busy – that
+can take a few minutes). Run it again at any time to refresh the list: each place is matched by its OpenStreetMap id.
+Options: `-- --dry-run` (show the changes only), `-- --save osm.json` (keep a copy), `-- --file osm.json` (import a saved copy).
+The clinic data is © OpenStreetMap contributors (ODbL); the website credits it next to the map.
 
 ### 5. Check the connection
 
@@ -110,6 +123,7 @@ users: 0
 | `npm run db:studio` | Opens Prisma Studio, a browser UI to view and edit the data |
 | `npm run db:test` | Checks that the database connection works |
 | `npm run lint:api` | Checks `docs/openapi.yaml` (valid OpenAPI 3.1, every `$ref` resolves) |
+| `npm run clinics:import` | Imports / refreshes the real clinics of Lebanon from OpenStreetMap |
 | `npm run mail:test -- you@example.com` | Sends one test email with the `.env` mail settings |
 
 ---
@@ -232,13 +246,20 @@ and again here with Zod (+ checks that every id exists). Errors use the same pro
 | Settings → Health & insurance | `PATCH /patients/me/health-profile` | the same columns + `patient_emergency_contact` |
 | Settings → Password | `PATCH /users/me/password` | `user_password_hash` |
 | Settings → Danger zone | `POST /users/me/deactivate` | `user_status = deactivated`, `user_status_reason` |
-| Doctor → Practice profile | `PATCH /doctors/me` | `clinic_id`, `practice_name`, `practice_address`, `practice_phone`, `city_id`, `doctor_fee`, `doctor_experience`, `doctor_bio`, `doctor_video_consult`, `doctor_languages`, `doctor_insurances`, `doctor_educations` rows |
+| Doctor → Practice profile | `PATCH /doctors/me` | `clinic_id`, `practice_name`, `practice_address`, `practice_phone`, `practice_latitude` / `practice_longitude` (own practice pin), `city_id`, `doctor_fee`, `doctor_experience`, `doctor_bio`, `doctor_video_consult`, `doctor_languages`, `doctor_insurances`, `doctor_educations` rows |
 | Doctor → Re-submit application | `POST /doctors/me/verification` | `doctor_license`, `verification_status = pending`, `verification_resubmitted`, `verification_note` |
 
 `patient_onboarding` is `pending` from sign-up until the patient saves the health-profile step, then `done`.
 While it is `pending`, the frontend keeps the patient on the "Complete your profile" page.
 
-`GET /lookups` also returns `genders` and `clinics` (seeded by `npm run db:seed`).
+`GET /lookups` also returns `genders` and `clinics` (imported by `npm run clinics:import`), with the coordinates of every clinic and city.
+
+**Near me** (public): `GET /nearby/clinics?lat=&lng=&radiusKm=&type=` and `GET /nearby/doctors?lat=&lng=&radiusKm=&specialtyId=`
+return the closest places / verified doctors, nearest first, with their distance in km. The position is never stored.
+
+**Find a doctor** (public): `GET /directory/doctors` lists the verified doctors with optional filters (specialty, area, fee,
+languages, insurances, rating, experience, video) and, given `lat`/`lng`, their distance (nearest first). `GET /directory/doctors/:id`
+returns one public profile.
 
 ## API documentation (Swagger UI)
 

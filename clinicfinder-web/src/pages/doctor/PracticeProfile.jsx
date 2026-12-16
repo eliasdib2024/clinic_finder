@@ -1,7 +1,7 @@
 import { tx } from '../../lib/i18n';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, Save, Undo2, ShieldCheck, ShieldAlert, Send, ExternalLink, Building2, Home } from 'lucide-react';
+import { Plus, Trash2, Save, Undo2, ShieldCheck, ShieldAlert, Send, ExternalLink, Building2, Home, Search, LocateFixed, MapPin, MapPinOff } from 'lucide-react';
 import { Avatar, Badge, Button, ChipSelect, ConfirmDialog, Field, Input, Select, Switch, Textarea, Skeleton, ErrorState, VerificationBadge, Segmented, Modal } from '../../components/ui';
 import { useAsync, useDocumentTitle, useUnsavedGuard } from '../../hooks';
 import { getMyDoctorProfile, updateMyDoctorProfile, resubmitVerification } from '../../services/doctorService';
@@ -10,11 +10,36 @@ import { useToast } from '../../context/ToastContext';
 import { GOVERNORATES, citiesOf } from '../../lib/constants';
 import { fee as vFee, lebanesePhone } from '../../lib/validators';
 import { timeAgo } from '../../lib/dates';
+import { getCurrentPosition, inLebanon } from '../../lib/geo';
+
+// The map (Leaflet) is only downloaded when the doctor reaches this section
+const LeafletMap = lazy(() => import('../../components/shared/LeafletMap'));
+const MapBox = (props) => <Suspense fallback={<Skeleton h={props.height ?? 260} r={16} />}><LeafletMap {...props} /></Suspense>;
+
+/** Searchable list of the real clinics (several hundred): type to filter, then pick. */
+function ClinicPicker({ clinics, value, onChange, error }) {
+  const [q, setQ] = useState('');
+  const options = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = s ? clinics.filter((c) => c.id === value || `${c.name} ${c.city} ${c.address}`.toLowerCase().includes(s)) : clinics;
+    return [...list].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.id, label: `${c.name} — ${tx(c.city)}` }));
+  }, [clinics, q, value]);
+  return (
+    <>
+      <Field label={tx('Find your clinic')} hint={tx('{0} real clinics and hospitals across Lebanon.', { 0: clinics.length })}>
+        <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Type a name or a town')} />
+      </Field>
+      <Field label={tx('Clinic')} error={error} hint={tx('Location is taken from the clinic.')}>
+        <Select value={value} onChange={(e) => onChange(e.target.value)} placeholder={tx('Select')} options={options} />
+      </Field>
+    </>
+  );
+}
 
 const pick = (d) => ({
   bio: d.bio || '', fee: String(d.fee), experience: String(d.experience), languages: [...d.languages], insurances: [...d.insurances],
-  videoConsult: !!d.videoConsult, clinicId: d.clinicId || '', practice: { name: d.practice?.name || '', address: d.practice?.address || '', phone: d.practice?.phone || '' },
-  governorate: d.governorate, city: d.city, education: (d.education || []).map((e) => ({ ...e, year: e.year ? String(e.year) : '' })),
+  videoConsult: !!d.videoConsult, mode: d.clinicId ? 'listed' : 'own', clinicId: d.clinicId || '', practice: { name: d.practice?.name || '', address: d.practice?.address || '', phone: d.practice?.phone || '' },
+  governorate: d.governorate, city: d.city, pin: d.pin || null, education: (d.education || []).map((e) => ({ ...e, year: e.year ? String(e.year) : '' })),
 });
 
 export default function PracticeProfile() {
@@ -40,7 +65,17 @@ export default function PracticeProfile() {
 
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: '' })); };
   const setPractice = (k, v) => { setForm((f) => ({ ...f, practice: { ...f.practice, [k]: v } })); setErrors((e) => ({ ...e, [`practice.${k}`]: '' })); };
-  const ownPractice = !form.clinicId;
+  const ownPractice = form.mode === 'own';
+  const chosenClinic = clinics.find((c) => c.id === form.clinicId);
+  const pinHere = async () => {
+    try {
+      const p = await getCurrentPosition();
+      if (!inLebanon(p)) { toast.error(tx('This position is outside Lebanon')); return; }
+      set('pin', { latitude: p.latitude, longitude: p.longitude });
+    } catch (e) {
+      toast.error(tx('Your position could not be found'), { body: tx(e.code === 'denied' ? 'Allow location access in your browser, or tap the map where your practice is.' : 'Tap the map where your practice is instead.') });
+    }
+  };
 
   const save = async () => {
     const errs = {};
@@ -49,6 +84,7 @@ export default function PracticeProfile() {
     if (form.experience === '' || !Number.isInteger(years) || years < 0 || years > 60) errs.experience = tx('Enter years of experience between 0 and 60.');
     if ((form.bio || '').length > 1200) errs.bio = tx('Keep your biography under 1,200 characters.');
     if (!form.languages.length) errs.languages = tx('Select at least one language.');
+    if (!ownPractice && !form.clinicId) errs.clinicId = tx('Select a listed clinic.');
     if (ownPractice) {
       if (!form.practice.name.trim()) errs['practice.name'] = tx('Practice name is required.');
       if (!form.practice.address.trim()) errs['practice.address'] = tx('Address is required.');
@@ -64,7 +100,8 @@ export default function PracticeProfile() {
     if (Object.keys(errs).length) { toast.error(tx('Check the highlighted fields')); return; }
     setBusy(true);
     try {
-      const patch = { ...form, clinicId: form.clinicId || null, education: form.education.map((e) => ({ ...e, year: e.year ? Number(e.year) : null })) };
+      const { mode: _mode, ...rest } = form;   // eslint-disable-line no-unused-vars
+      const patch = { ...rest, clinicId: ownPractice ? null : form.clinicId, education: form.education.map((e) => ({ ...e, year: e.year ? Number(e.year) : null })) };
       if (!ownPractice) { delete patch.governorate; delete patch.city; }
       const d = await updateMyDoctorProfile(patch);
       setData(d);
@@ -124,10 +161,18 @@ export default function PracticeProfile() {
 
           <section className="panel panel-pad stack" aria-labelledby="cl-h">
             <h2 id="cl-h" style={{ fontSize: 16 }}>{tx('Where you practise')}</h2>
-            <Segmented label={tx('Practice type')} value={ownPractice ? 'own' : 'listed'} onChange={(v) => set('clinicId', v === 'own' ? '' : (data.clinicId || clinics[0]?.id || ''))}
+            <Segmented label={tx('Practice type')} value={ownPractice ? 'own' : 'listed'} onChange={(v) => set('mode', v)}
               options={[{ value: 'listed', label: 'Listed clinic', icon: Building2 }, { value: 'own', label: 'Own practice', icon: Home }]} />
             {!ownPractice ? (
-              <Field label={tx('Clinic')} error={errors.clinicId} hint={tx('Location is taken from the clinic.')}><Select value={form.clinicId} onChange={(e) => set('clinicId', e.target.value)} options={clinics.map((c) => ({ value: c.id, label: `${c.name} — ${tx(c.city)}` }))} /></Field>
+              <>
+                <ClinicPicker clinics={clinics} value={form.clinicId} onChange={(v) => set('clinicId', v)} error={errors.clinicId} />
+                {chosenClinic?.location && (
+                  <div className="practice-map">
+                    <MapBox markers={[{ id: chosenClinic.id, position: chosenClinic.location, kind: 'clinic', title: chosenClinic.name, subtitle: chosenClinic.address }]}
+                      selectedId={chosenClinic.id} height={220} zoom={15} label={tx('Clinic location')} />
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <div className="grid grid-2" style={{ '--gap': '14px' }}>
@@ -138,6 +183,20 @@ export default function PracticeProfile() {
                 <div className="grid grid-2" style={{ '--gap': '14px' }}>
                   <Field label={tx('Governorate')}><Select value={form.governorate} onChange={(e) => setForm((f) => ({ ...f, governorate: e.target.value, city: '' }))} options={GOVERNORATES} /></Field>
                   <Field label={tx('City')} error={tx(errors.city)}><Select value={tx(form.city)} onChange={(e) => set('city', e.target.value)} placeholder={tx('Select')} options={citiesOf(form.governorate)} /></Field>
+                </div>
+                <div className="stack" style={{ '--gap': '8px' }}>
+                  <div className="row between wrap" style={{ '--gap': '8px' }}>
+                    <div>
+                      <div className="strong small">{tx('Location on the map')}</div>
+                      <div className="tiny muted">{form.pin ? tx('Patients nearby see your practice in “Near me”. Drag the pin to adjust it.') : tx('Tap the map where your practice is, so patients nearby can find you.')}</div>
+                    </div>
+                    <div className="row" style={{ '--gap': '6px' }}>
+                      <Button size="sm" variant="secondary" icon={LocateFixed} onClick={pinHere}>{tx('I’m at my practice')}</Button>
+                      {form.pin && <Button size="sm" variant="ghost" icon={MapPinOff} onClick={() => set('pin', null)}>{tx('Remove pin')}</Button>}
+                    </div>
+                  </div>
+                  <MapBox picker value={form.pin} onChange={(p) => (inLebanon(p) ? set('pin', p) : toast.error(tx('This position is outside Lebanon')))} height={280} zoom={16} label={tx('Practice location')} />
+                  {!form.pin && <div className="banner warning small"><MapPin aria-hidden /><div>{tx('Without a pin, your practice does not appear in “Near me” searches.')}</div></div>}
                 </div>
               </>
             )}

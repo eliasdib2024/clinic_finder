@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import * as directory from '../controllers/directory.controller.js';
+import { validate } from '../middleware/validate.js';
+import { idParams } from '../validation/common.schemas.js';
+import { directoryQuery } from '../validation/directory.schemas.js';
+
+export const directoryRouter = Router();
+
+// Public: "Find a doctor" works before signing in. Only verified doctors with an active account are listed.
+directoryRouter.get('/doctors', validate({ query: directoryQuery }), directory.searchDoctors);
+directoryRouter.get('/doctors/:id', validate({ params: idParams }), directory.getDoctor);

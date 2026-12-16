@@ -8,6 +8,7 @@ import { fee as vFee, lebanesePhone, required } from '../lib/validators';
 import { citiesOf, SLOT_LENGTHS } from '../lib/constants';
 import { isApiConfigured } from './http';
 import * as profileApi from './api/profileApi';
+import * as directoryApi from './api/directoryApi';
 
 const visible = (db, d) => d.verification.status === 'approved' && db.users.find((u) => u.id === d.userId)?.status === 'active';
 
@@ -19,6 +20,7 @@ const groupAppts = (db) => {
 
 export const SORTS = [
   { id: 'recommended', label: 'Recommended' },
+  { id: 'nearest', label: 'Nearest', needsLocation: true },
   { id: 'soonest', label: 'Soonest appointment' },
   { id: 'rating', label: 'Highest rated' },
   { id: 'fee-asc', label: 'Fee: low to high' },
@@ -30,8 +32,20 @@ export const SORTS = [
  * Search verified doctors.
  * filters: q, specialty, governorate, city, minFee, maxFee, languages[], insurances[], myInsurance,
  *          availability ('today'|'week'), minRating, minExperience, video, sort, page, pageSize
+ * where:   { origin: { latitude, longitude }, withinKm } – adds each doctor's distance and the "nearest" sort.
+ *
+ * With the API, the database returns the doctors matching its filters (real, verified doctors only);
+ * availability, text search, sorting and pages are then applied here, on the same doctors.
  */
-export function searchDoctors(filters = {}) {
+export async function searchDoctors(filters = {}, where = {}) {
+  if (isApiConfigured()) {
+    const { ids, distances } = await directoryApi.searchDirectory(filters, where);
+    return localSearch(filters, { only: new Set(ids), distances });
+  }
+  return localSearch(filters, {});
+}
+
+function localSearch(filters, { only, distances }) {
   return request((db) => {
     const me = currentUser(db);
     const myIns = me?.patient?.insuranceId;
@@ -39,7 +53,8 @@ export function searchDoctors(filters = {}) {
     const today = todayISO();
     const q = (filters.q || '').trim().toLowerCase();
 
-    let items = db.doctors.filter((d) => visible(db, d)).map((d) => doctorView(db, d, { apptsByDoctor: byDoc }));
+    let items = db.doctors.filter((d) => visible(db, d) && (!only || only.has(d.id)))
+      .map((d) => ({ ...doctorView(db, d, { apptsByDoctor: byDoc }), distanceKm: distances?.[d.id]?.km ?? null, distanceApprox: !!distances?.[d.id]?.approx }));
 
     if (q) items = items.filter((d) => [d.name, d.specialty, d.city, d.location.name, d.governorateName].some((s) => s?.toLowerCase().includes(q)));
     if (filters.specialty) items = items.filter((d) => d.specialtyId === filters.specialty);
@@ -64,6 +79,7 @@ export function searchDoctors(filters = {}) {
       'fee-asc': (a, b) => a.fee - b.fee,
       'fee-desc': (a, b) => b.fee - a.fee,
       experience: (a, b) => b.experience - a.experience,
+      nearest: (a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity),
     };
     items.sort(sorters[filters.sort] || sorters.recommended);
 
@@ -74,7 +90,11 @@ export function searchDoctors(filters = {}) {
   });
 }
 
-export function getFeaturedDoctors(limit = 6) {
+export async function getFeaturedDoctors(limit = 6) {
+  if (isApiConfigured()) {
+    const { items } = await searchDoctors({ sort: 'rating', pageSize: limit });
+    return items;
+  }
   return request((db) => {
     const byDoc = groupAppts(db);
     return db.doctors.filter((d) => visible(db, d)).map((d) => doctorView(db, d, { apptsByDoctor: byDoc }))
@@ -82,7 +102,12 @@ export function getFeaturedDoctors(limit = 6) {
   });
 }
 
-export function getDoctor(id) {
+export async function getDoctor(id) {
+  if (isApiConfigured()) {
+    // Latest public profile from the database (a link may be opened in a browser that has never seen this doctor)
+    const known = await request((db) => db.doctors.find((x) => x.id === id)?.apiId ?? null, { latency: 0 });
+    await directoryApi.refreshPublicDoctor(id, known ?? undefined).catch(() => {});
+  }
   return request((db) => {
     const d = db.doctors.find((x) => x.id === id);
     const me = currentUser(db);

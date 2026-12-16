@@ -129,6 +129,13 @@ export async function updateMe(userId, changes) {
   } else if (changes.cityId !== undefined && (changes.clinicId === null || !doctor.clinicId)) {
     data.cityId = changes.cityId;                // own practice: the doctor chooses the city
   }
+  if (clinic) {
+    data.latitude = null;                        // the clinic's own position is used
+    data.longitude = null;
+  } else if (changes.location !== undefined && (changes.clinicId === null || !doctor.clinicId)) {
+    data.latitude = changes.location?.latitude ?? null;
+    data.longitude = changes.location?.longitude ?? null;
+  }
   if (changes.practice) {
     data.practiceName = changes.practice.name;
     data.practiceAddress = changes.practice.address;
