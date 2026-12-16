@@ -286,3 +286,148 @@ Authorization: Bearer {{patientLogin.response.body.token}}
 Content-Type: application/json
 
 { "currentPassword": "Secret#123", "newPassword": "Changed#456" }
+
+########## BOOKING AND CARE ##########
+### These use the doctor created above (approved by the admin) and the patient from sign-up.
+### Change the dates to days within the next two weeks.
+
+### The doctor's week (the default one until it is saved)
+GET {{base}}/doctors/me/schedule
+Authorization: Bearer {{doctorSignup.response.body.token}}
+
+### Save the week -> 200 { planning, clashes }. End before start -> 422 on schedule.mon.end
+PUT {{base}}/doctors/me/schedule
+Authorization: Bearer {{doctorSignup.response.body.token}}
+Content-Type: application/json
+
+{ "schedule": {
+    "mon": { "enabled": true, "start": "09:00", "end": "17:00", "breaks": [{ "start": "13:00", "end": "14:00" }] },
+    "tue": { "enabled": true, "start": "09:00", "end": "17:00", "breaks": [] },
+    "wed": { "enabled": true, "start": "09:00", "end": "17:00", "breaks": [] },
+    "thu": { "enabled": true, "start": "09:00", "end": "17:00", "breaks": [] },
+    "fri": { "enabled": true, "start": "09:00", "end": "13:00", "breaks": [] },
+    "sat": { "enabled": false, "start": "09:00", "end": "13:00", "breaks": [] },
+    "sun": { "enabled": false, "start": "09:00", "end": "13:00", "breaks": [] } },
+  "slotLength": 30, "autoConfirm": false, "blockedDates": [{ "date": "2026-12-24", "note": "Holiday" }] }
+
+### Free slots on a day (public)
+GET {{base}}/directory/doctors/{{doctorSignup.response.body.user.doctor.id}}/slots?date=2026-12-21
+
+### Free-slot count per day (public)
+GET {{base}}/directory/doctors/{{doctorSignup.response.body.user.doctor.id}}/availability?days=14
+
+### Book -> 201 pending. The same slot again -> 409
+# @name booking
+POST {{base}}/appointments
+Authorization: Bearer {{patientSignup.response.body.token}}
+Content-Type: application/json
+
+{ "doctorId": {{doctorSignup.response.body.user.doctor.id}}, "date": "2026-12-21", "time": "09:30",
+  "type": "in-person", "reason": "Chest pain when climbing stairs" }
+
+### My visits (patient or doctor): scope = upcoming | past | cancelled | all
+GET {{base}}/appointments?scope=upcoming
+Authorization: Bearer {{patientSignup.response.body.token}}
+
+### The doctor confirms (declined needs a note; completed / no-show only from the visit's date)
+PATCH {{base}}/appointments/{{booking.response.body.id}}/status
+Authorization: Bearer {{doctorSignup.response.body.token}}
+Content-Type: application/json
+
+{ "status": "confirmed" }
+
+### The patient moves it -> back to pending
+PATCH {{base}}/appointments/{{booking.response.body.id}}/reschedule
+Authorization: Bearer {{patientSignup.response.body.token}}
+Content-Type: application/json
+
+{ "date": "2026-12-22", "time": "10:00" }
+
+### The doctor issues a prescription -> 201 { code: "RX-XXXX-NN", … }
+# @name rx
+POST {{base}}/prescriptions
+Authorization: Bearer {{doctorSignup.response.body.token}}
+Content-Type: application/json
+
+{ "patientId": {{patientSignup.response.body.user.id}}, "appointmentId": {{booking.response.body.id}},
+  "diagnosis": "Hypertension",
+  "medications": [{ "name": "Amlodipine", "dose": "5 mg", "frequency": "Once daily", "duration": "30 days" }],
+  "followUp": { "date": "2027-01-15", "note": "Blood pressure check" } }
+
+### A pharmacist checks the code (public)
+GET {{base}}/prescriptions/verify/{{rx.response.body.code}}
+
+### The patient cancels (under 24 h before the visit -> lateCancellation: true)
+POST {{base}}/appointments/{{booking.response.body.id}}/cancel
+Authorization: Bearer {{patientSignup.response.body.token}}
+Content-Type: application/json
+
+{ "reason": "Feeling better" }
+
+### The doctor's patients
+GET {{base}}/doctors/me/patients
+Authorization: Bearer {{doctorSignup.response.body.token}}
+
+### Notifications (bell menu)
+GET {{base}}/notifications
+Authorization: Bearer {{patientSignup.response.body.token}}
+
+### Mark them all as read
+POST {{base}}/notifications/read-all
+Authorization: Bearer {{patientSignup.response.body.token}}
+
+########## ADMIN ##########
+
+### Dashboard figures
+GET {{base}}/admin/stats?days=14
+Authorization: Bearer {{adminLogin.response.body.token}}
+
+### Clinics (with the number of doctors at each)
+GET {{base}}/admin/clinics?q=hamra
+Authorization: Bearer {{adminLogin.response.body.token}}
+
+### Add a clinic (typeId from clinicTypes in /lookups) – same name in the same city -> 409
+POST {{base}}/admin/clinics
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{ "name": "Verdun Family Clinic", "typeId": 1, "cityId": 3, "address": "Verdun Street 22", "phone": "01 555 666" }
+
+### Catalog with usage counts
+GET {{base}}/admin/catalog
+Authorization: Bearer {{adminLogin.response.body.token}}
+
+### Add a specialty (kind = specialties | insurances | languages)
+POST {{base}}/admin/catalog/specialties
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{ "name": "Rheumatology", "icon": "Activity" }
+
+########## DELETING AND SUSPENDING ACCOUNTS ##########
+
+### Delete my own account for good (patient or doctor) -> 204. Wrong password / email -> 422
+DELETE {{base}}/users/me
+Authorization: Bearer {{patientSignup.response.body.token}}
+Content-Type: application/json
+
+{ "password": "Secret#123", "confirmEmail": "nadine@example.com" }
+
+### Admin: suspend a working account -> 200 { …, status: "suspended", cancelledAppointments }
+### The user is locked out at once; a doctor disappears from search and booking
+PATCH {{base}}/users/{{doctorSignup.response.body.user.id}}/status
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{ "status": "suspended", "reason": "Complaints from patients" }
+
+### Admin: reactivate
+PATCH {{base}}/users/{{doctorSignup.response.body.user.id}}/status
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{ "status": "active" }
+
+### Admin: delete an account for good (with its appointments and prescriptions) -> 204
+DELETE {{base}}/users/{{doctorSignup.response.body.user.id}}
+Authorization: Bearer {{adminLogin.response.body.token}}

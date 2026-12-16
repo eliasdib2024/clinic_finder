@@ -37,6 +37,16 @@ tags:
     description: The closest real clinics and verified doctors to a point in Lebanon (public)
   - name: Directory
     description: The verified doctors patients can find – "Find a doctor" (public)
+  - name: Schedule
+    description: A doctor's working week, and the free slots patients can book
+  - name: Appointments
+    description: Booking, rescheduling, cancelling, and the doctor's decisions
+  - name: Prescriptions
+    description: Digital prescriptions and their public RX-XXXX-NN verification
+  - name: Notifications
+    description: The bell menu of the signed-in user
+  - name: Admin
+    description: Dashboard figures, clinics and the catalog (administrators only)
 
 paths:
   # ───────────────────────────────────────────── Lookups
@@ -482,6 +492,31 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
+    delete:
+      tags: [Users]
+      summary: Delete my account for good (patient or doctor)
+      description: |
+        Permanent: the account, the profile, every appointment and every prescription are deleted.
+        Future visits are cancelled first and the other side is notified. The password and the email
+        must be typed again. 10 wrong passwords in 15 minutes → 429. Administrators cannot use this (403).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, confirmEmail]
+              additionalProperties: false
+              properties:
+                password: { type: string }
+                confirmEmail: { type: string, format: email }
+            example: { password: "Secret#123", confirmEmail: nadine@example.com }
+      responses:
+        "204": { description: Deleted – every token of this account now gets 401 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /users/me/password:
     patch:
       tags: [Users]
@@ -555,8 +590,11 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [Users]
-      summary: Delete an account (admin)
-      description: Accounts with appointments or prescriptions cannot be deleted (409) – deactivate them instead.
+      summary: Delete a patient's or doctor's account for good (admin)
+      description: |
+        Permanent. Future visits are cancelled first and the other side is notified; then the account, its profile,
+        its appointments and its prescriptions (as patient or as doctor) are deleted. Administrator accounts and your
+        own account cannot be deleted here (403). To keep the history, suspend or deactivate instead (PATCH /users/{id}/status).
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -577,7 +615,503 @@ paths:
             schema: { $ref: "#/components/schemas/StatusChange" }
             example: { status: suspended, reason: Repeated no-shows }
       responses:
-        "200": { $ref: "#/components/responses/User" }
+        "200":
+          description: |
+            The account. Suspending or deactivating locks the user out at once (their open sessions get 403),
+            hides a doctor from search and booking, and cancels their future visits – `cancelledAppointments` says how many.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/User" }
+                  - { type: object, properties: { cancelledAppointments: { type: integer } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Schedule
+  /doctors/me/schedule:
+    get:
+      tags: [Schedule]
+      summary: The signed-in doctor's week
+      description: A doctor who never saved a week gets the default one (Mon–Fri 09:00–17:00 with a 13:00–14:00 break, Saturday morning) and `configured` is false.
+      responses:
+        "200":
+          description: The week, slot length, auto-confirm and upcoming days off
+          content: { application/json: { schema: { $ref: "#/components/schemas/Planning" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [Schedule]
+      summary: Replace the week
+      description: Existing bookings are kept. `clashes` counts active bookings that fall on a new day off, so the doctor can contact those patients.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanningInput" }
+            example:
+              schema:
+                mon: { enabled: true, start: "09:00", end: "17:00", breaks: [{ start: "13:00", end: "14:00" }] }
+                tue: { enabled: true, start: "09:00", end: "17:00", breaks: [] }
+                wed: { enabled: true, start: "09:00", end: "17:00", breaks: [] }
+                thu: { enabled: true, start: "09:00", end: "17:00", breaks: [] }
+                fri: { enabled: true, start: "09:00", end: "13:00", breaks: [] }
+                sat: { enabled: false, start: "09:00", end: "13:00", breaks: [] }
+                sun: { enabled: false, start: "09:00", end: "13:00", breaks: [] }
+              slotLength: 30
+              autoConfirm: false
+              blockedDates: [{ date: "2026-12-24", note: Holiday }]
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { type: object, properties: { planning: { $ref: "#/components/schemas/Planning" }, clashes: { type: integer } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /directory/doctors/{id}/slots:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Schedule]
+      summary: Free slots of a doctor on one day (public)
+      security: []
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date }, example: "2026-12-21" }
+      responses:
+        "200":
+          description: Free start times, in Lebanon's time. Slots starting in less than 15 minutes are not offered.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date: { type: string, format: date }
+                  slotLength: { type: integer }
+                  slots: { type: array, items: { $ref: "#/components/schemas/Slot" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /directory/doctors/{id}/availability:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Schedule]
+      summary: Free-slot count per day for the booking window (public)
+      security: []
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 21, default: 14 } }
+      responses:
+        "200":
+          description: "{ 'YYYY-MM-DD': free slots } and the first free slot"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: { type: object, additionalProperties: { type: integer } }
+                  nextAvailable: { oneOf: [{ $ref: "#/components/schemas/SlotRef" }, { type: "null" }] }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Appointments
+  /appointments:
+    get:
+      tags: [Appointments]
+      summary: The caller's visits (patient, doctor; all for an admin)
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [upcoming, past, cancelled, all], default: all }, description: "upcoming: pending or confirmed and not over (12 h grace) · past: the rest except cancelled/declined · cancelled: cancelled or declined" }
+        - { name: status, in: query, schema: { type: string, enum: [pending, confirmed, declined, cancelled, completed, no-show] } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Newest first (soonest first for upcoming or a single date)
+          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Appointment" } }, total: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [Appointments]
+      summary: Book a free slot (patient)
+      description: |
+        The slot is checked again inside a lock, so two patients can never take the same time (409 for the second).
+        The visit is `pending`, or `confirmed` when the doctor auto-confirms. The doctor and the patient are notified.
+        Rules: up to 14 days ahead, in the doctor's working hours, not on a day off, video only if the doctor offers it,
+        and the patient has no other active visit at that time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingInput" }
+            example: { doctorId: 3, date: "2026-12-21", time: "09:30", type: in-person, reason: Chest pain when climbing stairs }
+      responses:
+        "201":
+          description: Booked
+          content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /appointments/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Appointments]
+      summary: One visit (its patient, its doctor or an admin)
+      responses:
+        "200":
+          description: The visit
+          content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /appointments/{id}/reschedule:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Appointments]
+      summary: Move an active visit to another free slot (patient)
+      description: The visit goes back to `pending` unless the doctor auto-confirms; the old time is kept in `rescheduledFrom`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [date, time], additionalProperties: false, properties: { date: { type: string, format: date }, time: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } } }
+            example: { date: "2026-12-22", time: "10:00" }
+      responses:
+        "200":
+          description: Moved
+          content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /appointments/{id}/cancel:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Appointments]
+      summary: Cancel a pending or confirmed visit (patient or doctor)
+      description: A patient cancelling less than 24 hours before the visit sets `lateCancellation`. The other side is notified.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { reason: { type: string, maxLength: 300 } } }
+            example: { reason: Feeling better }
+      responses:
+        "200":
+          description: Cancelled
+          content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /appointments/{id}/status:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Appointments]
+      summary: Confirm, decline, complete or mark a no-show (doctor)
+      description: |
+        pending → confirmed | declined · confirmed → completed | no-show (not before the visit's date).
+        Declining needs a message for the patient (3+ characters). The patient is notified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StatusDecision" }
+            example: { status: declined, note: Fully booked that day — please choose another slot. }
+      responses:
+        "200":
+          description: Updated
+          content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Prescriptions
+  /prescriptions:
+    get:
+      tags: [Prescriptions]
+      summary: The caller's prescriptions (patient or doctor; all for an admin)
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Searches the code, diagnosis, medications and names" }
+      responses:
+        "200":
+          description: Newest first
+          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Prescription" } }, total: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [Prescriptions]
+      summary: Issue a prescription (verified doctor)
+      description: |
+        Only for a patient who has booked with this doctor. Linking it to a confirmed visit that has taken place
+        marks that visit `completed` (`appointmentCompleted: true`). One prescription per visit.
+        A frequency the database does not know yet is added to it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrescriptionInput" }
+            example:
+              patientId: 12
+              appointmentId: 40
+              diagnosis: Hypertension
+              medications: [{ name: Amlodipine, dose: 5 mg, frequency: Once daily, duration: 30 days, notes: In the morning }]
+              notes: Reduce salt
+              followUp: { date: "2027-01-15", note: Blood pressure check }
+      responses:
+        "201":
+          description: Issued
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Prescription" }
+                  - { type: object, properties: { appointmentCompleted: { type: boolean } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /prescriptions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Prescriptions]
+      summary: One prescription (its patient, its doctor or an admin)
+      responses:
+        "200":
+          description: The prescription
+          content: { application/json: { schema: { $ref: "#/components/schemas/Prescription" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /prescriptions/verify/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, pattern: "^RX-[A-Z0-9]{4}-\\d{2}$" }, example: RX-AB12-34, description: Case-insensitive }
+    get:
+      tags: [Prescriptions]
+      summary: Check that a prescription is genuine (public)
+      description: For pharmacists. Shows no diagnosis, medications or patient name – only initials.
+      security: []
+      responses:
+        "200":
+          description: Genuine
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string }
+                  date: { type: string, format: date }
+                  valid: { type: boolean }
+                  doctor: { type: object, properties: { name: { type: string }, specialty: { type: [string, "null"] }, licenseNumber: { type: string } } }
+                  patientInitials: { type: string, examples: [M. H.] }
+                  medicationCount: { type: integer }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Doctor's patients
+  /doctors/me/patients:
+    get:
+      tags: [Doctors]
+      summary: Everyone who has booked with the signed-in doctor
+      responses:
+        "200":
+          description: Most recently seen first
+          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/MyPatient" } }, total: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /doctors/me/patients/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer, minimum: 1 }, description: The patient's user id }]
+    get:
+      tags: [Doctors]
+      summary: One patient's record – visits and prescriptions with this doctor
+      responses:
+        "200":
+          description: The record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patient: { $ref: "#/components/schemas/PatientSummary" }
+                  appointments: { type: array, items: { $ref: "#/components/schemas/Appointment" } }
+                  prescriptions: { type: array, items: { $ref: "#/components/schemas/Prescription" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Notifications
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: The 40 most recent notifications and the unread count
+      description: Texts are English with `{0}` placeholders filled from `vars`; dates are `@@when:YYYY-MM-DDTHH:MM@@` / `@@date:YYYY-MM-DD@@` tokens the website shows in the reader's language.
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Notification" } }, unread: { type: integer } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark every notification as read
+      responses:
+        "200":
+          description: How many changed
+          content: { application/json: { schema: { type: object, properties: { updated: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /notifications/{id}/read:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      responses:
+        "204": { description: Marked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────────────────────── Admin
+  /admin/stats:
+    get:
+      tags: [Admin]
+      summary: Dashboard figures
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 7, maximum: 60, default: 14 }, description: Past days in the bookings chart (the next 6 days are always added) }
+      responses:
+        "200":
+          description: Totals, bookings per day, demand per specialty, doctors per governorate, status breakdown, latest activity
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminStats" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/clinics:
+    get:
+      tags: [Admin]
+      summary: Every clinic with how many doctors practise there
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Name, address or city" }
+      responses:
+        "200":
+          description: Sorted by name
+          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/AdminClinic" } }, total: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [Admin]
+      summary: Add a clinic
+      description: Real places can share a name, but not in the same city (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClinicInput" }
+            example: { name: Verdun Family Clinic, typeId: 1, cityId: 3, address: Verdun Street 22, phone: 01 555 666, location: { latitude: 33.8786, longitude: 35.4837 } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminClinic" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/clinics/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Admin]
+      summary: Edit a clinic
+      description: Doctors who practise there move with it to its new city.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ClinicInput" } } }
+      responses:
+        "200":
+          description: Saved
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminClinic" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Admin]
+      summary: Delete a clinic nobody practises at
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/catalog:
+    get:
+      tags: [Admin]
+      summary: Specialties, insurances and languages with how often each is used
+      responses:
+        "200":
+          description: The three lists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  specialties: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  insurances: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  languages: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/catalog/{kind}:
+    parameters: [{ $ref: "#/components/parameters/CatalogKind" }]
+    post:
+      tags: [Admin]
+      summary: Add an entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CatalogInput" }
+            example: { name: Rheumatology, icon: Activity }
+      responses:
+        "201":
+          description: Added
+          content: { application/json: { schema: { $ref: "#/components/schemas/CatalogItem" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/catalog/{kind}/{id}:
+    parameters: [{ $ref: "#/components/parameters/CatalogKind" }, { $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Admin]
+      summary: Rename an entry (and change a specialty's icon)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CatalogInput" } } }
+      responses:
+        "200":
+          description: Saved
+          content: { application/json: { schema: { $ref: "#/components/schemas/CatalogItem" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Admin]
+      summary: Delete an entry
+      description: |
+        A specialty in use cannot be deleted (409). An insurer is removed from doctors and patients who had it.
+        A language is removed from doctors (each keeps at least one); the last language cannot be deleted.
+      responses:
+        "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -597,10 +1131,11 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-    Lat: { name: lat, in: query, required: true, schema: { type: number, minimum: 33.0, maximum: 34.75 }, description: Latitude inside Lebanon, example: 33.8961 }
-    Lng: { name: lng, in: query, required: true, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: Longitude inside Lebanon, example: 35.4828 }
+    Lat: { name: lat, in: query, required: true, schema: { type: number, minimum: 33.0, maximum: 34.75 }, description: "Latitude inside Lebanon, example: 33.8961" }
+    Lng: { name: lng, in: query, required: true, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: "Longitude inside Lebanon, example: 35.4828" }
     RadiusKm: { name: radiusKm, in: query, schema: { type: number, minimum: 0.5, maximum: 100, default: 10 } }
     NearbyLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+    CatalogKind: { name: kind, in: path, required: true, schema: { type: string, enum: [specialties, insurances, languages] } }
 
   responses:
     Session:
@@ -1013,8 +1548,11 @@ components:
     # ---------- lookups
     Lookups:
       type: object
-      required: [specialties, governorates, insurances, bloodTypes, languages, genders, clinics]
+      required: [specialties, governorates, insurances, bloodTypes, languages, genders, clinics, clinicTypes]
       properties:
+        clinicTypes:
+          type: array
+          items: { $ref: "#/components/schemas/Ref" }
         specialties:
           type: array
           items:
@@ -1072,7 +1610,7 @@ components:
               address: { type: [string, "null"] }
               phone: { type: [string, "null"] }
               website: { type: [string, "null"] }
-              openingHours: { type: [string, "null"], description: OpenStreetMap opening_hours syntax, examples: ["Mo-Fr 08:00-17:00", "24/7"] }
+              openingHours: { type: [string, "null"], description: "OpenStreetMap opening_hours syntax, examples: [\"Mo-Fr 08:00-17:00\", \"24/7\"]" }
               location: { $ref: "#/components/schemas/Point" }
               distanceKm: { type: number, examples: [0.46] }
               city: { $ref: "#/components/schemas/Ref" }
@@ -1126,6 +1664,283 @@ components:
         city: { $ref: "#/components/schemas/Ref" }
         governorate: { $ref: "#/components/schemas/Ref" }
         verifiedAt: { type: [string, "null"], format: date-time }
+        planning: { $ref: "#/components/schemas/PublicPlanning" }
+        busy:
+          type: array
+          description: Times already booked in the next 3 weeks (no patient details), so the page can show free slots. The API checks again at booking.
+          items: { type: object, properties: { date: { type: string, format: date }, time: { type: string }, duration: { type: integer } } }
+        nextAvailable: { oneOf: [{ $ref: "#/components/schemas/SlotRef" }, { type: "null" }] }
+
+    DaySchedule:
+      type: object
+      required: [enabled, start, end]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        start: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", examples: ["09:00"] }
+        end: { type: string, examples: ["17:00"] }
+        breaks:
+          type: array
+          maxItems: 4
+          items: { type: object, properties: { start: { type: string }, end: { type: string } } }
+    Week:
+      type: object
+      required: [mon, tue, wed, thu, fri, sat, sun]
+      properties:
+        mon: { $ref: "#/components/schemas/DaySchedule" }
+        tue: { $ref: "#/components/schemas/DaySchedule" }
+        wed: { $ref: "#/components/schemas/DaySchedule" }
+        thu: { $ref: "#/components/schemas/DaySchedule" }
+        fri: { $ref: "#/components/schemas/DaySchedule" }
+        sat: { $ref: "#/components/schemas/DaySchedule" }
+        sun: { $ref: "#/components/schemas/DaySchedule" }
+    PublicPlanning:
+      type: object
+      properties:
+        schedule: { $ref: "#/components/schemas/Week" }
+        slotLength: { type: integer, enum: [15, 20, 30, 45, 60] }
+        autoConfirm: { type: boolean }
+        blockedDates: { type: array, items: { type: object, properties: { date: { type: string, format: date }, note: { type: string } } } }
+    Planning:
+      allOf:
+        - { $ref: "#/components/schemas/PublicPlanning" }
+        - { type: object, properties: { configured: { type: boolean, description: false while the doctor uses the default week } } }
+    PlanningInput:
+      type: object
+      required: [schedule, slotLength, autoConfirm]
+      additionalProperties: false
+      properties:
+        schedule: { $ref: "#/components/schemas/Week" }
+        slotLength: { type: integer, enum: [15, 20, 30, 45, 60] }
+        autoConfirm: { type: boolean }
+        blockedDates:
+          type: array
+          maxItems: 90
+          items: { type: object, required: [date], properties: { date: { type: string, format: date }, note: { type: string, maxLength: 200 } } }
+    Slot:
+      type: object
+      properties: { time: { type: string, examples: ["09:30"] }, period: { type: string, enum: [morning, afternoon] } }
+    SlotRef:
+      type: object
+      properties: { date: { type: string, format: date }, time: { type: string } }
+
+    PatientSummary:
+      type: object
+      properties:
+        id: { type: integer, description: The patient's user id }
+        patientId: { type: integer }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        gender: { type: [string, "null"] }
+        dob: { type: [string, "null"], format: date }
+        bloodType: { type: [string, "null"] }
+        allergies: { type: array, items: { type: string } }
+        insurance: { type: [string, "null"] }
+        insuranceNumber: { type: [string, "null"] }
+    MyPatient:
+      allOf:
+        - { $ref: "#/components/schemas/PatientSummary" }
+        - type: object
+          properties:
+            status: { type: string, enum: [active, suspended, deactivated] }
+            visits: { type: integer, description: Completed visits }
+            lastVisit: { type: [string, "null"], format: date }
+            nextVisit: { oneOf: [{ $ref: "#/components/schemas/SlotRef" }, { type: "null" }] }
+            totalAppointments: { type: integer }
+    Practice:
+      type: object
+      properties:
+        kind: { type: string, enum: [clinic, own] }
+        clinicId: { type: [integer, "null"] }
+        name: { type: string }
+        address: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        city: { type: [string, "null"] }
+    Appointment:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        time: { type: string, examples: ["09:30"], description: Lebanon's local time }
+        duration: { type: integer }
+        type: { type: string, enum: [in-person, video] }
+        reason: { type: string }
+        status: { type: string, enum: [pending, confirmed, declined, cancelled, completed, no-show] }
+        statusNote: { type: string }
+        lateCancellation: { type: boolean }
+        rescheduledFrom: { oneOf: [{ $ref: "#/components/schemas/SlotRef" }, { type: "null" }] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              status: { type: string }
+              at: { type: string, format: date-time }
+              by: { type: [integer, "null"], description: "User id; null = the system (auto-confirm, account suspended…)" }
+              note: { type: string }
+        prescriptionId: { type: [integer, "null"] }
+        doctor:
+          type: object
+          properties:
+            id: { type: integer }
+            userId: { type: integer }
+            name: { type: string }
+            fee: { type: number }
+            autoConfirm: { type: boolean }
+            specialty: { oneOf: [{ $ref: "#/components/schemas/Ref" }, { type: "null" }] }
+            practice: { $ref: "#/components/schemas/Practice" }
+        patient: { $ref: "#/components/schemas/PatientSummary" }
+    BookingInput:
+      type: object
+      required: [doctorId, date, time, reason]
+      additionalProperties: false
+      properties:
+        doctorId: { type: integer }
+        date: { type: string, format: date }
+        time: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }
+        type: { type: string, enum: [in-person, video], default: in-person }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    StatusDecision:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { type: string, enum: [confirmed, declined, completed, no-show] }
+        note: { type: string, maxLength: 300, description: Required (3+ characters) when declining }
+    Medication:
+      type: object
+      required: [name, dose, frequency, duration]
+      properties:
+        name: { type: string, maxLength: 150 }
+        dose: { type: string, maxLength: 50 }
+        frequency: { type: string, maxLength: 100, examples: [Twice daily] }
+        duration: { type: string, maxLength: 50 }
+        notes: { type: string, maxLength: 300 }
+    Prescription:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, examples: [RX-AB12-34] }
+        date: { type: string, format: date }
+        diagnosis: { type: string }
+        notes: { type: string }
+        followUp: { oneOf: [{ type: object, properties: { date: { type: string, format: date }, note: { type: string } } }, { type: "null" }] }
+        appointmentId: { type: [integer, "null"] }
+        createdAt: { type: string, format: date-time }
+        medications: { type: array, items: { $ref: "#/components/schemas/Medication" } }
+        doctor:
+          type: object
+          properties:
+            id: { type: integer }
+            userId: { type: integer }
+            name: { type: string }
+            specialty: { type: [string, "null"] }
+            licenseNumber: { type: string }
+            phone: { type: [string, "null"] }
+            clinic: { type: string }
+            address: { type: string }
+        patient: { $ref: "#/components/schemas/PatientSummary" }
+    PrescriptionInput:
+      type: object
+      required: [patientId, diagnosis, medications]
+      additionalProperties: false
+      properties:
+        patientId: { type: integer, description: The patient's user id }
+        appointmentId: { type: [integer, "null"] }
+        diagnosis: { type: string, minLength: 3, maxLength: 200 }
+        medications: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/Medication" } }
+        notes: { type: string, maxLength: 2000 }
+        followUp:
+          oneOf:
+            - type: object
+              required: [date]
+              properties: { date: { type: string, format: date, description: "After today, within a year" }, note: { type: string, maxLength: 300 } }
+            - { type: "null" }
+    Notification:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string, examples: [New booking request] }
+        body: { type: string, examples: ["{0} booked {1}."] }
+        vars: { type: object, additionalProperties: true, examples: [{ "0": Maya Haddad, "1": "@@when:2026-12-21T09:30@@" }] }
+        link: { type: [string, "null"] }
+        kind: { type: string, enum: [info, success, warning] }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AdminStats:
+      type: object
+      properties:
+        totals:
+          type: object
+          properties:
+            patients: { type: integer }
+            activePatients: { type: integer }
+            doctors: { type: integer, description: Approved }
+            pendingVerifications: { type: integer }
+            appointments: { type: integer }
+            appointments30: { type: integer, description: Visits dated in the last 30 days }
+            prescriptions: { type: integer }
+            clinics: { type: integer }
+            suspended: { type: integer }
+        perDay:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              future: { type: boolean }
+              total: { type: integer }
+              completed: { type: integer }
+              upcoming: { type: integer }
+              cancelled: { type: integer, description: "Cancelled, declined or no-show" }
+        demand: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, bookings: { type: integer }, doctors: { type: integer } } } }
+        byGov: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, doctors: { type: integer } } } }
+        statusBreakdown: { type: array, items: { type: object, properties: { status: { type: string }, count: { type: integer } } } }
+        activity: { type: array, items: { type: object, properties: { id: { type: integer }, text: { type: string }, vars: { type: object }, kind: { type: string }, at: { type: string, format: date-time } } } }
+    AdminClinic:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        type: { type: string, examples: [Medical center] }
+        typeId: { type: integer }
+        address: { type: string }
+        phone: { type: [string, "null"] }
+        website: { type: [string, "null"] }
+        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        osmId: { type: [string, "null"], description: Set for clinics imported from OpenStreetMap }
+        city: { $ref: "#/components/schemas/Ref" }
+        governorate: { $ref: "#/components/schemas/Ref" }
+        doctors: { type: integer }
+        createdAt: { type: string, format: date-time }
+    ClinicInput:
+      type: object
+      required: [name, typeId, cityId, address]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 3, maxLength: 150 }
+        typeId: { type: integer, description: From `clinicTypes` in GET /lookups }
+        cityId: { type: integer }
+        address: { type: string, minLength: 5, maxLength: 255 }
+        phone: { type: string, description: "Lebanese number; optional" }
+        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+    CatalogItem:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        icon: { type: [string, "null"], description: Specialties only }
+        usage: { type: integer, description: "Doctors (and patients, for insurers) using it" }
+    CatalogInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        icon: { type: string, maxLength: 50, description: Specialties only (a lucide icon name) }
 
 # Every operation needs a token unless it says `security: []`
 security:

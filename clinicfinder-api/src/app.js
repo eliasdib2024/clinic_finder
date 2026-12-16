@@ -2,6 +2,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import compression from 'compression';
 import { config } from './config/env.js';
 import { prisma } from './config/prisma.js';
 import { httpLogger } from './loggers/http-logger.js';
@@ -16,6 +17,7 @@ export const app = express();
 app.set('trust proxy', 1);                 // behind the AWS load balancer: real client IP for rate limiting
 app.use(helmet());                         // security headers
 app.use(cors({ origin: config.corsOrigins, exposedHeaders: ['X-Request-Id', 'Location'] }));
+app.use(compression());                    // gzip answers: /lookups carries every clinic in Lebanon
 app.use(requestId);
 app.use(httpLogger);
 app.use(express.json({ limit: '100kb' }));

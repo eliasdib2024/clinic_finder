@@ -17,6 +17,8 @@ export const USER_PROFILE_INCLUDE = {
       languages: { include: { language: true }, orderBy: { languageId: 'asc' } },
       insurances: { include: { insurance: true }, orderBy: { insuranceId: 'asc' } },
       educations: { orderBy: [{ year: 'desc' }, { id: 'asc' }] },
+      workingHours: { include: { breaks: { orderBy: { start: 'asc' } } } },
+      blockedDates: { orderBy: { date: 'asc' } },
     },
   },
 };
@@ -36,4 +38,6 @@ export const PUBLIC_DOCTOR_INCLUDE = {
   languages: { include: { language: true }, orderBy: { languageId: 'asc' } },
   insurances: { include: { insurance: true }, orderBy: { insuranceId: 'asc' } },
   educations: { orderBy: [{ year: 'desc' }, { id: 'asc' }] },
+  workingHours: { include: { breaks: { orderBy: { start: 'asc' } } } },
+  blockedDates: { orderBy: { date: 'asc' } },
 };

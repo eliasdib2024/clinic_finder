@@ -58,5 +58,5 @@ export const http = {
   post: (p, b, o) => call('POST', p, b, o),
   put: (p, b, o) => call('PUT', p, b, o),
   patch: (p, b, o) => call('PATCH', p, b, o),
-  delete: (p, o) => call('DELETE', p, undefined, o),
+  delete: (p, o) => call('DELETE', p, o?.body, o),   // o.body: a JSON body (DELETE /users/me)
 };

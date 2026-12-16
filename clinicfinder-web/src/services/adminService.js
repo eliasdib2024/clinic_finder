@@ -4,7 +4,7 @@ import { ApiError, request, requireUser, newId, notify, logActivity, getDb } fro
 import { isApiConfigured } from './http';
 import * as adminApi from './api/adminApi';
 import { doctorView, publicUser, nameOf } from './serializers';
-import { cancelFutureFor } from './userService';
+import { cancelFutureFor, eraseAccountFrom } from './userService';
 import { addDays, todayISO } from '../lib/dates';
 import { GOVERNORATES, citiesOf, CLINIC_TYPES } from '../lib/constants';
 import { required, lebanesePhone, normalizeLebanesePhone } from '../lib/validators';
@@ -12,6 +12,7 @@ import { required, lebanesePhone, normalizeLebanesePhone } from '../lib/validato
 const admin = (db) => requireUser(db, ['admin']);
 
 export function getStats({ days = 14 } = {}) {
+  if (isApiConfigured()) return adminApi.getStats({ days });
   return request((db) => {
     admin(db);
     const today = todayISO();
@@ -105,6 +106,7 @@ export async function setVerification(doctorId, status, reason = '') {
 
 // ---------------- users ----------------
 export function listUsers({ role = 'all', status = 'all', q = '' } = {}) {
+  if (isApiConfigured()) return adminApi.listUsers({ role, status, q });
   return request((db) => {
     admin(db);
     const s = q.trim().toLowerCase();
@@ -130,6 +132,10 @@ export function listUsers({ role = 'all', status = 'all', q = '' } = {}) {
 
 /** Suspend or reactivate. Suspension cancels future bookings and ends sessions. */
 export function setUserStatus(userId, status, reason = '') {
+  if (isApiConfigured()) {
+    if (!['active', 'suspended'].includes(status)) return Promise.reject(new ApiError(tx('Unsupported status.'), 422));
+    return adminApi.setUserStatus(userId, status, reason);
+  }
   return request((db) => {
     admin(db);
     const user = db.users.find((u) => u.id === userId);
@@ -150,11 +156,25 @@ export function setUserStatus(userId, status, reason = '') {
   });
 }
 
+/** Delete a patient's or doctor's account for good, with their appointments and prescriptions. */
+export function deleteUser(userId) {
+  if (isApiConfigured()) return adminApi.deleteUser(userId);
+  return request((db) => {
+    const me = admin(db);
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.role === 'admin' || user.id === me.id) throw new ApiError(tx('User not found.'), 404);
+    cancelFutureFor(db, user, 'Cancelled — account deleted');
+    const removed = eraseAccountFrom(db, user);
+    logActivity(db, '{0} was deleted by an administrator', 'user', { 0: user.name });
+    return { ok: true, ...removed };
+  });
+}
+
 // ---------------- clinics ----------------
-function validateClinic(db, c, id) {
+function validateClinic(db, c, id, { uniqueName = true } = {}) {
   const errors = {};
   if (required(c.name) || c.name.trim().length < 3) errors.name = tx('Enter the clinic name (3+ characters).');
-  else if (db.clinics.some((x) => x.id !== id && x.name.trim().toLowerCase() === c.name.trim().toLowerCase())) errors.name = tx('A clinic with this name already exists.');
+  else if (uniqueName && db.clinics.some((x) => x.id !== id && x.name.trim().toLowerCase() === c.name.trim().toLowerCase())) errors.name = tx('A clinic with this name already exists.');
   if (!CLINIC_TYPES.some((t) => t.id === c.type)) errors.type = tx('Choose a clinic type.');
   if (!GOVERNORATES.some((g) => g.id === c.governorate)) errors.governorate = tx('Choose a governorate.');
   if (!citiesOf(c.governorate).includes(c.city)) errors.city = tx('Choose a city in this governorate.');
@@ -165,13 +185,19 @@ function validateClinic(db, c, id) {
 }
 
 export function listClinics() {
+  if (isApiConfigured()) return adminApi.listClinics();
   return request((db) => {
     admin(db);
     return db.clinics.map((c) => ({ ...c, doctors: db.doctors.filter((d) => d.clinicId === c.id).length })).sort((a, b) => a.name.localeCompare(b.name));
   });
 }
 
-export function createClinic(data) {
+export async function createClinic(data) {
+  if (isApiConfigured()) {
+    // Real places can share a name: the API refuses only the same name in the same city
+    await request((db) => validateClinic(db, data, undefined, { uniqueName: false }), { latency: 0 });
+    return adminApi.createClinic(data);
+  }
   return request((db) => {
     admin(db);
     validateClinic(db, data);
@@ -184,7 +210,11 @@ export function createClinic(data) {
   });
 }
 
-export function updateClinic(id, data) {
+export async function updateClinic(id, data) {
+  if (isApiConfigured()) {
+    await request((db) => validateClinic(db, data, id, { uniqueName: false }), { latency: 0 });
+    return adminApi.updateClinic(id, data);
+  }
   return request((db) => {
     admin(db);
     const c = db.clinics.find((x) => x.id === id);
@@ -200,6 +230,7 @@ export function updateClinic(id, data) {
 }
 
 export function deleteClinic(id) {
+  if (isApiConfigured()) return adminApi.deleteClinic(id);
   return request((db) => {
     admin(db);
     const c = db.clinics.find((x) => x.id === id);
@@ -225,6 +256,7 @@ const usage = (db, key, id) => {
 };
 
 export function getCatalogWithUsage() {
+  if (isApiConfigured()) return adminApi.getCatalogWithUsage();
   return request((db) => {
     admin(db);
     const out = {};
@@ -234,6 +266,10 @@ export function getCatalogWithUsage() {
 }
 
 export function addCatalogItem(key, { name, icon }) {
+  if (isApiConfigured()) {
+    if (String(name || '').trim().length < 2) return Promise.reject(new ApiError(tx('Enter a name.'), 422, { name: tx('Enter a name (2+ characters).') }));
+    return adminApi.addCatalogItem(key, { name, icon });
+  }
   return request((db) => {
     admin(db);
     if (!CATALOG_KEYS[key]) throw new ApiError(tx('Unknown catalog.'), 404);
@@ -253,6 +289,10 @@ export function addCatalogItem(key, { name, icon }) {
 }
 
 export function updateCatalogItem(key, id, { name, icon }) {
+  if (isApiConfigured()) {
+    if (String(name || '').trim().length < 2) return Promise.reject(new ApiError(tx('Enter a name.'), 422, { name: tx('Enter a name (2+ characters).') }));
+    return adminApi.updateCatalogItem(key, id, { name, icon });
+  }
   return request((db) => {
     admin(db);
     const item = db.catalog[key]?.find((x) => x.id === id);
@@ -270,6 +310,7 @@ export function updateCatalogItem(key, id, { name, icon }) {
 }
 
 export function deleteCatalogItem(key, id) {
+  if (isApiConfigured()) return adminApi.deleteCatalogItem(key, id);
   return request((db) => {
     admin(db);
     const item = db.catalog[key]?.find((x) => x.id === id);

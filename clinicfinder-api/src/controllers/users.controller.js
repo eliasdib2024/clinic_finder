@@ -30,7 +30,11 @@ export async function updateStatus(req, res) {
 
 export async function remove(req, res) {
   await usersService.remove(req.user.id, req.params.id);
-  req.log.info({ targetUserId: req.params.id }, 'account deleted');
+  res.sendStatus(204);
+}
+
+export async function deleteMe(req, res) {
+  await usersService.deleteMe(req.user.id, req.body);
   res.sendStatus(204);
 }
 

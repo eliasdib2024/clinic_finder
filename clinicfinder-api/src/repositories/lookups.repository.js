@@ -4,7 +4,7 @@ import { prisma } from '../config/prisma.js';
 const byName = { orderBy: { name: 'asc' } };
 
 export async function findAll() {
-  const [specialties, governorates, insurances, bloodTypes, languages, genders, clinics] = await prisma.$transaction([
+  const [specialties, governorates, insurances, bloodTypes, languages, genders, clinics, clinicTypes] = await prisma.$transaction([
     prisma.specialty.findMany(byName),
     prisma.governorate.findMany({ orderBy: { id: 'asc' }, include: { cities: { orderBy: { name: 'asc' } } } }),
     prisma.insurance.findMany(byName),
@@ -12,8 +12,9 @@ export async function findAll() {
     prisma.language.findMany(byName),
     prisma.gender.findMany({ orderBy: { id: 'asc' } }),
     prisma.clinic.findMany({ orderBy: { name: 'asc' }, include: { clinicType: true, city: { include: { governorate: true } } } }),
+    prisma.clinicType.findMany({ orderBy: { id: 'asc' } }),
   ]);
-  return { specialties, governorates, insurances, bloodTypes, languages, genders, clinics };
+  return { specialties, governorates, insurances, bloodTypes, languages, genders, clinics, clinicTypes };
 }
 
 export const specialtyExists = async (id) => (await prisma.specialty.count({ where: { id } })) > 0;

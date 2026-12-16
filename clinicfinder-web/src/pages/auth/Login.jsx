@@ -9,6 +9,7 @@ import { useDocumentTitle } from '../../hooks';
 import { isApiConfigured } from '../../services/http';
 import { DEMO_DATA } from '../../services/seed';
 import { email as vEmail, required, validate } from '../../lib/validators';
+import { getLastEmail, setLastEmail } from '../../lib/lastEmail';
 
 const DEMO = [
   { role: 'Patient', email: 'patient@clinicfinder.lb', password: 'Patient@123', icon: UserRound },
@@ -22,7 +23,9 @@ export default function Login() {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const [values, setValues] = useState({ email: '', password: '', remember: true });
+  // The account that signed out last on this device: its email is filled in, the cursor waits in the password field
+  const [lastEmail] = useState(getLastEmail);
+  const [values, setValues] = useState({ email: lastEmail, password: '', remember: true });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,8 +67,14 @@ export default function Login() {
         <Field label={tx('Email')} error={errors.email} required>
           <Input type="email" icon={Mail} value={values.email} onChange={set('email')} autoComplete="email" placeholder={tx('you@example.com')} />
         </Field>
+        {lastEmail && values.email === lastEmail && (
+          <button type="button" className="link-btn small" style={{ alignSelf: 'flex-start', marginTop: -8 }}
+            onClick={() => { setLastEmail(null); setValues((s) => ({ ...s, email: '', password: '' })); setErrors({}); setFormError(''); }}>
+            {tx('Not you? Use another account')}
+          </button>
+        )}
         <Field label={tx('Password')} error={errors.password} required aside={<Link to="/forgot-password" className="small" style={{ fontWeight: 600 }}>{tx('Forgot password?')}</Link>}>
-          <PasswordInput icon={Lock} value={values.password} placeholder={tx('Enter your password')} onChange={set('password')} autoComplete="current-password" />
+          <PasswordInput icon={Lock} value={values.password} placeholder={tx('Enter your password')} onChange={set('password')} autoComplete="current-password" autoFocus={!!lastEmail} />
         </Field>
         <Checkbox label={tx('Keep me signed in on this device')} checked={values.remember} onChange={set('remember')} />
         {formError && <div className="banner danger" role="alert">{formError}</div>}

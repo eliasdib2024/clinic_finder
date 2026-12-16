@@ -1,6 +1,7 @@
 import { tx } from '../lib/i18n';
 // The signed-in user's own account: profile, health details, settings, notifications.
-import { ApiError, request, requireUser, setToken, logActivity } from './db';
+import * as careApi from './api/careApi';
+import { ApiError, request, requireUser, setToken, logActivity, hashPassword } from './db';
 import { isApiConfigured } from './http';
 import * as api from './api/authApi';
 import * as profileApi from './api/profileApi';
@@ -136,6 +137,44 @@ export async function deactivateAccount(confirmEmail) {
   });
 }
 
+/** Demo mode: removes an account and everything that belongs to it from the browser store. */
+export function eraseAccountFrom(db, user) {
+  const doctor = user.role === 'doctor' ? db.doctors.find((d) => d.userId === user.id) : null;
+  const mine = (x) => x.patientId === user.id || (doctor && x.doctorId === doctor.id);
+  const removed = { appointments: db.appointments.filter(mine).length, prescriptions: db.prescriptions.filter(mine).length };
+  db.prescriptions = db.prescriptions.filter((x) => !mine(x));
+  db.appointments = db.appointments.filter((x) => !mine(x));
+  if (doctor) db.doctors = db.doctors.filter((d) => d !== doctor);
+  db.notifications = db.notifications.filter((n) => n.userId !== user.id);
+  for (const [t, s] of Object.entries(db.sessions)) if (s.userId === user.id) delete db.sessions[t];
+  db.users = db.users.filter((u) => u !== user);
+  return removed;
+}
+
+/**
+ * Settings → Danger zone → Delete my account for good (patients and doctors): the account, the profile,
+ * every appointment and every prescription. Needs the password and the email typed again.
+ */
+export async function deleteAccount({ password, confirmEmail }) {
+  await request((db) => {
+    const user = requireUser(db, ['patient', 'doctor']);
+    const errors = {};
+    if (String(confirmEmail || '').trim().toLowerCase() !== user.email) errors.confirm = tx('Email does not match.');
+    if (!password) errors.password = tx('Enter your password.');
+    if (Object.keys(errors).length) throw new ApiError(tx('Please fix the highlighted fields.'), 422, errors);
+  }, { latency: 0 });
+  if (isApiConfigured()) return profileApi.deleteAccount({ password, confirmEmail });
+  return request((db) => {
+    const user = requireUser(db, ['patient', 'doctor']);
+    if (user.passwordHash !== hashPassword(password)) throw new ApiError(tx('Please fix the highlighted fields.'), 422, { password: tx('Your password is incorrect.') });
+    cancelFutureFor(db, user, 'Cancelled — account deleted');
+    eraseAccountFrom(db, user);
+    setToken(null);
+    logActivity(db, '{0} deleted their account', 'user', { 0: user.name });
+    return { ok: true };
+  });
+}
+
 export function cancelFutureFor(db, user, note) {
   const today = new Date().toISOString().slice(0, 10);
   const doctor = user.role === 'doctor' ? db.doctors.find((d) => d.userId === user.id) : null;
@@ -153,6 +192,7 @@ export function cancelFutureFor(db, user, note) {
 
 // ---- notifications ----
 export function listNotifications() {
+  if (isApiConfigured()) return careApi.listNotifications();
   return request((db) => {
     const user = requireUser(db);
     return db.notifications.filter((n) => n.userId === user.id).slice(0, 40);
@@ -160,6 +200,7 @@ export function listNotifications() {
 }
 
 export function markNotificationRead(id) {
+  if (isApiConfigured()) return careApi.markNotificationRead(id).then(() => true);
   return request((db) => {
     const user = requireUser(db);
     const n = db.notifications.find((x) => x.id === id && x.userId === user.id);
@@ -169,6 +210,7 @@ export function markNotificationRead(id) {
 }
 
 export function markAllNotificationsRead() {
+  if (isApiConfigured()) return careApi.markAllNotificationsRead().then(() => true);
   return request((db) => {
     const user = requireUser(db);
     db.notifications.forEach((n) => { if (n.userId === user.id) n.read = true; });

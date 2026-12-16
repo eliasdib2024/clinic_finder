@@ -7,6 +7,10 @@ import { usersRouter } from './users.routes.js';
 import { lookupsRouter } from './lookups.routes.js';
 import { nearbyRouter } from './nearby.routes.js';
 import { directoryRouter } from './directory.routes.js';
+import { appointmentsRouter } from './appointments.routes.js';
+import { prescriptionsRouter } from './prescriptions.routes.js';
+import { notificationsRouter } from './notifications.routes.js';
+import { adminRouter } from './admin.routes.js';
 
 export const apiRouter = Router();
 
@@ -17,3 +21,7 @@ apiRouter.use('/users', usersRouter);
 apiRouter.use('/lookups', lookupsRouter);
 apiRouter.use('/nearby', nearbyRouter);
 apiRouter.use('/directory', directoryRouter);
+apiRouter.use('/appointments', appointmentsRouter);
+apiRouter.use('/prescriptions', prescriptionsRouter);
+apiRouter.use('/notifications', notificationsRouter);
+apiRouter.use('/admin', adminRouter);

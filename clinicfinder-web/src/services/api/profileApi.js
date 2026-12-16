@@ -59,6 +59,16 @@ export async function deactivateAccount(confirmEmail) {
   return { ok: true };
 }
 
+/** Settings → Danger zone → Delete my account. Everything is deleted in the database, then the user is signed out. */
+export async function deleteAccount({ password, confirmEmail }) {
+  try {
+    await http.delete('/users/me', { body: { password, confirmEmail: String(confirmEmail).trim() }, fieldMap: { confirmEmail: 'confirm' } });
+  } catch (err) { throw translated(err); }
+  setApiToken(null);
+  await closeMockSession();
+  return { ok: true };
+}
+
 // ---- doctors ----
 
 /** Loads the practice profile from the database into the browser copy. */

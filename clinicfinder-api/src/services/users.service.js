@@ -1,4 +1,5 @@
 // users.service.js – accounts: the user's own settings, and administration. Knows nothing about HTTP.
+import { cancelFutureFor } from './appointments.service.js';
 import { conflict, forbidden, notFound, validationFailed } from '../errors/http-error.js';
 import * as usersRepository from '../repositories/users.repository.js';
 import * as activity from '../repositories/activity.repository.js';
@@ -53,7 +54,8 @@ export async function changePassword(userId, { currentPassword, newPassword }, {
 
 export async function list(filters, paging) {
   const { items, total } = await usersRepository.list(filters, paging);
-  return page(items.map(toUserDto), total, paging);
+  const counts = await usersRepository.appointmentCounts(items.map((u) => u.id));
+  return page(items.map((u) => ({ ...toUserDto(u), ...counts[u.id] })), total, paging);
 }
 
 export async function getById(id) {
@@ -106,6 +108,7 @@ export async function deactivateMe(userId, { confirmEmail }) {
   if (confirmEmail !== user.email) throw validationFailed([{ field: 'confirmEmail', message: 'Email does not match.' }]);
 
   await usersRepository.update(userId, { status: 'deactivated', statusReason: 'Deactivated by the user' });
+  await cancelFutureFor(userId, 'Cancelled — account closed');
   await activity.logActivity('{0} deactivated their account', 'user', { 0: user.fullName });
 }
 
@@ -121,20 +124,43 @@ export async function updateStatus(adminId, id, { status, reason }) {
   const user = await findOther(adminId, id);
   if (user.status === status) throw conflict(`This account is already ${status}.`);
   const updated = await usersRepository.update(id, { status, statusReason: status === 'active' ? null : reason });
+  // A suspended or closed account keeps no future visits: they are cancelled and the other side is told
+  const cancelledAppointments = status === 'active' ? 0
+    : await cancelFutureFor(id, status === 'suspended' ? 'Cancelled — account suspended' : 'Cancelled — account closed');
   const verbs = { active: 'reactivated', suspended: 'suspended', deactivated: 'deactivated' };
   await activity.logActivity(`{0} was ${verbs[status]} by an administrator`, 'user', { 0: user.fullName });
-  return toUserDto(updated);
+  return { ...toUserDto(updated), cancelledAppointments };
 }
 
-// Accounts with medical history (appointments, prescriptions) are protected by the database:
-// deleting them fails with 409 – deactivate them instead.
+// Deleting is permanent: the account, its profile, its appointments and its prescriptions are removed.
+// Future visits are cancelled first so the doctors / patients on the other side are told.
+async function erase(user, note) {
+  const cancelled = await cancelFutureFor(user.id, note);
+  const removed = await usersRepository.eraseAccount(user.id);
+  return { ...removed, cancelled };
+}
+
+/** DELETE /users/:id – an administrator deletes a patient's or doctor's account */
 export async function remove(adminId, id) {
   const user = await findOther(adminId, id);
-  try {
-    await usersRepository.remove(id);
-  } catch (err) {
-    if (err?.code === 'P2003') throw conflict('This account has appointments or prescriptions. Deactivate it instead of deleting it.');
-    throw err;
-  }
+  const result = await erase(user, 'Cancelled — account deleted');
   await activity.logActivity('{0} was deleted by an administrator', 'user', { 0: user.fullName });
+  log.info({ adminId, userId: id, ...result }, 'account deleted by an administrator');
+  return result;
+}
+
+/** DELETE /users/me – a patient or doctor deletes their own account (password + email typed again) */
+export async function deleteMe(userId, { password, confirmEmail }) {
+  const user = await usersRepository.findForPasswordResetById(userId);
+  if (!user) throw notFound('User');
+  if (user.role === 'admin') throw forbidden('Administrator accounts cannot be deleted here.');
+  const errors = [];
+  if (confirmEmail !== user.email.toLowerCase()) errors.push({ field: 'confirmEmail', message: 'Email does not match.' });
+  if (!(await verifyPassword(password, user.passwordHash))) errors.push({ field: 'password', message: 'Your password is incorrect.' });
+  if (errors.length) throw validationFailed(errors);
+  const full = await usersRepository.findById(userId);
+  const result = await erase(full, 'Cancelled — account deleted');
+  await activity.logActivity('{0} deleted their account', 'user', { 0: full.fullName });
+  log.info({ userId, ...result }, 'account deleted by its owner');
+  return result;
 }

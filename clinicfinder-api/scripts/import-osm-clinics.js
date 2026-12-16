@@ -15,7 +15,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { prisma } from '../src/config/prisma.js';
 import { normalizeLebanesePhone } from '../src/utils/phone.js';
 import { nearest } from '../src/utils/geo.js';
-import { LEBANON_BOUNDS } from '../prisma/data/places.js';
+import { isInLebanon } from '../prisma/data/places.js';
 
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -100,8 +100,7 @@ function addressOf(tags) {
   return clip(unique.join(', ') || tags['addr:full'] || '', 255) ?? '';
 }
 
-const inLebanon = ({ latitude, longitude }) =>
-  latitude >= LEBANON_BOUNDS.minLat && latitude <= LEBANON_BOUNDS.maxLat && longitude >= LEBANON_BOUNDS.minLng && longitude <= LEBANON_BOUNDS.maxLng;
+const inLebanon = ({ latitude, longitude }) => isInLebanon(latitude, longitude);
 
 function toRow(el, cities, typeIds) {
   const tags = el.tags ?? {};
@@ -155,7 +154,7 @@ async function main() {
     const t = Object.keys(typeIds).find((k) => typeIds[k] === r.clinicTypeId);
     acc[t] = (acc[t] ?? 0) + 1; return acc;
   }, {});
-  console.log(`OpenStreetMap places: ${data.elements.length} (skipped ${skipped} without a name or position)`);
+  console.log(`OpenStreetMap places: ${data.elements.length} (skipped ${skipped}: no name, no position, outside Lebanon or listed twice)`);
   console.log('By type:', byType);
   console.log(`With phone: ${rows.filter((r) => r.phone).length}, with address: ${rows.filter((r) => r.address).length}, `
     + `with opening hours: ${rows.filter((r) => r.openingHours).length}, with website: ${rows.filter((r) => r.website).length}`);

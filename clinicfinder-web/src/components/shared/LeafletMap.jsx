@@ -2,6 +2,8 @@
 //
 //   <LeafletMap user={point} markers={[{ id, position, kind, title, subtitle }]} selectedId onSelect />
 //   <LeafletMap picker value={point} onChange={setPoint} />      – drop / drag one pin (practice location)
+//   onMapClick + mapClick={{ action, outside, isAllowed }}         – a tap on the map first asks "Search around here?"
+//     (so closing a popup or a stray tap never moves the search); points that fail isAllowed only show `outside`.
 //
 // A point is { latitude, longitude }.
 import { useEffect, useRef } from 'react';
@@ -24,14 +26,16 @@ const pin = (kind, selected) => L.divIcon({
 
 export function LeafletMap({
   user, accuracy, markers = [], selectedId, onSelect, onMapClick,
-  picker = false, value, onChange, zoom = 13, height = 420, label = 'Map', userLabel = 'You are here', className = '',
+  picker = false, value, onChange, zoom = 13, height = 420, label = 'Map', userLabel = 'You are here', className = '', mapClick,
 }) {
   const el = useRef(null);
   const map = useRef(null);
   const layers = useRef({ markers: L.layerGroup(), user: L.layerGroup(), pick: null });
   const handlers = useRef({});
-  handlers.current = { onSelect, onMapClick, onChange };
+  handlers.current = { onSelect, onMapClick, onChange, mapClick, value };
+  const markerRefs = useRef(new Map());   // id → Leaflet marker, so a selection only restyles instead of redrawing
   const fittedKey = useRef('');
+  const closedPopupAt = useRef(0);
 
   // Create the map once
   useEffect(() => {
@@ -42,9 +46,27 @@ export function LeafletMap({
     layers.current.user.addTo(m);
     m.on('click', (e) => {
       const p = { latitude: e.latlng.lat, longitude: e.latlng.lng };
-      if (picker) handlers.current.onChange?.(p);
-      else handlers.current.onMapClick?.(p);
+      if (picker) { handlers.current.onChange?.(p); return; }
+      const { onMapClick: go, mapClick: ask } = handlers.current;
+      if (!go) return;
+      if (!ask) { go(p); return; }
+      // A tap that only closed a popup must not move the search
+      if (closedPopupAt.current && Date.now() - closedPopupAt.current < 400) return;
+      const box = document.createElement('div');
+      box.className = 'map-ask';
+      if (ask.isAllowed && !ask.isAllowed(p)) {
+        box.textContent = ask.outside;
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'map-ask-btn';
+        btn.textContent = ask.action;
+        btn.addEventListener('click', () => { m.closePopup(); handlers.current.onMapClick?.(p); });
+        box.appendChild(btn);
+      }
+      L.popup({ closeButton: true, autoPan: false, className: 'map-ask-popup' }).setLatLng(e.latlng).setContent(box).openOn(m);
     });
+    m.on('popupclose', () => { closedPopupAt.current = Date.now(); });
     map.current = m;
     if (import.meta.env.DEV) el.current.__leafletMap = m;   // lets browser tests read the view
     // The container can change size after the first paint (tabs, drawers): keep the tiles in sync
@@ -64,17 +86,18 @@ export function LeafletMap({
       .bindTooltip(userLabel).addTo(group);
   }, [user?.latitude, user?.longitude, accuracy, userLabel]);
 
-  // Result markers; fit the view to the user + the closest results whenever the result set changes
+  // Result markers (redrawn only when the results change); fit the view to the user + the closest results
   useEffect(() => {
     const m = map.current;
     const group = layers.current.markers;
     group.clearLayers();
+    markerRefs.current.clear();
     for (const mk of markers) {
-      const marker = L.marker(ll(mk.position), { icon: pin(mk.kind, mk.id === selectedId), title: mk.title, keyboard: true, riseOnHover: true })
-        .bindPopup(`<strong>${esc(mk.title)}</strong>${mk.subtitle ? `<br><span>${esc(mk.subtitle)}</span>` : ''}`)
+      const marker = L.marker(ll(mk.position), { icon: pin(mk.kind, false), title: mk.title, keyboard: true, riseOnHover: true })
+        .bindPopup(`<strong>${esc(mk.title)}</strong>${mk.subtitle ? `<br><span>${esc(mk.subtitle)}</span>` : ''}`, { autoPan: false })
         .on('click', () => handlers.current.onSelect?.(mk.id));
-      if (mk.id === selectedId) marker.setZIndexOffset(1000);
       marker.addTo(group);
+      markerRefs.current.set(mk.id, { marker, kind: mk.kind });
     }
     // While results are loading the list is briefly empty: keep the current view instead of jumping around
     if (!markers.length && !picker && fittedKey.current) return;
@@ -87,14 +110,21 @@ export function LeafletMap({
       if (points.length > 1) m.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 16, animate: false });
       else if (points.length === 1) m.setView(points[0], zoom, { animate: false });
     }
-  }, [markers, selectedId, user, zoom]);
+  }, [markers, user, zoom]);
 
-  // Bring the selected result into view
+  // The selected result: highlighted pin on top, its popup open, and in view
   useEffect(() => {
-    const target = markers.find((x) => x.id === selectedId);
-    if (target && map.current) map.current.panTo(ll(target.position), { animate: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+    for (const [id, { marker, kind }] of markerRefs.current) {
+      const on = id === selectedId;
+      marker.setIcon(pin(kind, on));
+      marker.setZIndexOffset(on ? 1000 : 0);
+    }
+    const target = markerRefs.current.get(selectedId);
+    if (target && map.current) {
+      if (!target.marker.isPopupOpen()) target.marker.openPopup();
+      if (!map.current.getBounds().pad(-0.1).contains(target.marker.getLatLng())) map.current.panTo(target.marker.getLatLng(), { animate: true });
+    }
+  }, [selectedId, markers]);
 
   // Picker mode: one draggable pin
   useEffect(() => {
@@ -103,7 +133,16 @@ export function LeafletMap({
     if (!value) { layers.current.pick?.remove(); layers.current.pick = null; return; }
     if (!layers.current.pick) {
       layers.current.pick = L.marker(ll(value), { icon: pin('practice', true), draggable: true, autoPan: true })
-        .on('dragend', (e) => { const p = e.target.getLatLng(); handlers.current.onChange?.({ latitude: p.lat, longitude: p.lng }); })
+        .on('dragend', (e) => {
+          const p = e.target.getLatLng();
+          handlers.current.onChange?.({ latitude: p.lat, longitude: p.lng });
+          // Refused (e.g. outside Lebanon): the pin goes back to the saved point instead of staying where it was dropped
+          setTimeout(() => {
+            const v = handlers.current.value;
+            const pinNow = layers.current.pick;
+            if (v && pinNow && (Math.abs(v.latitude - p.lat) > 1e-9 || Math.abs(v.longitude - p.lng) > 1e-9)) pinNow.setLatLng(ll(v));
+          }, 0);
+        })
         .addTo(m);
       m.setView(ll(value), Math.max(m.getZoom(), 15));
     } else {

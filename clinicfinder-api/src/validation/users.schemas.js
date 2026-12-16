@@ -42,3 +42,10 @@ export const deactivateMeBody = z.object({
   confirmEmail: z.string({ error: 'Type your email address to confirm.' }).trim().toLowerCase()
     .min(1, 'Type your email address to confirm.'),
 }).strict();
+
+// DELETE /users/me – delete my account for good: the password and the email typed again
+export const deleteMeBody = z.object({
+  password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.').max(128),
+  confirmEmail: z.string({ error: 'Type your email address to confirm.' }).trim().toLowerCase()
+    .min(1, 'Type your email address to confirm.'),
+}).strict();

@@ -2,11 +2,13 @@
 // The forms still use the app's own ids (e.g. 'cardiology', 'beirut' + 'Hamra', 'nssf');
 // these helpers translate them to the database ids the API expects, by matching names.
 import { http } from '../http';
-import { getDb } from '../db';
+import { getDb, request } from '../db';
 import { GOVERNORATES } from '../../lib/constants';
 
 let cache = null;
 export const loadLookups = async () => (cache ??= await http.get('/lookups').catch((e) => { cache = null; throw e; }));
+/** Forget the copy (after an admin changes the catalog or a clinic) so the next read is fresh */
+export const invalidateLookups = () => { cache = null; };
 
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const appName = (list, id) => list.find((x) => x.id === id)?.name ?? id;
@@ -94,3 +96,42 @@ export async function insuranceIdsFor(appIds = []) {
 export const appGender = (gender) => (gender ? Object.keys(GENDER_NAMES).find((k) => same(GENDER_NAMES[k], gender.name)) ?? '' : '');
 export const appClinicId = (clinic) => (clinic?.id ? `${CLINIC_PREFIX}${clinic.id}` : null);
 export const appLanguageId = (name) => getDb().catalog.languages.find((l) => same(l.name, name))?.id;
+
+// ---- the catalog (specialties, insurers, languages) and clinics come from the database
+
+const slugOf = (name) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+
+/**
+ * Rebuilds the browser catalog from GET /lookups. Entries keep the app id they already had (matched by
+ * database id, then by name), so doctors and patients that point to 'cardiology' or 'nssf' still match;
+ * a new entry made by an admin gets an id from its name.
+ */
+function merge(current, rows, extra = () => ({})) {
+  const used = new Set();
+  return rows.map((r) => {
+    const old = current.find((x) => x.apiId === r.id) || current.find((x) => same(x.name, r.name));
+    let id = old?.id ?? slugOf(r.name);
+    while (used.has(id) || (!old && current.some((x) => x.id === id && !same(x.name, r.name)))) id = `${id}-2`;
+    used.add(id);
+    return { ...(old || {}), id, name: r.name, apiId: r.id, ...extra(r, old) };
+  });
+}
+
+export async function syncCatalog({ fresh = false } = {}) {
+  if (fresh) invalidateLookups();
+  const L = await loadLookups();
+  return request((db) => {
+    db.catalog.specialties = merge(db.catalog.specialties, L.specialties, (r, old) => ({ icon: r.icon || old?.icon || 'Stethoscope' }));
+    db.catalog.insurers = merge(db.catalog.insurers, L.insurances);
+    db.catalog.languages = merge(db.catalog.languages, L.languages);
+    db.clinics = L.clinics.map(appClinic);
+    return { ...db.catalog, clinics: db.clinics };
+  }, { latency: 0 });
+}
+
+/** App clinic type ('dental') → the database clinic type id */
+export async function clinicTypeIdFor(appType) {
+  const { clinicTypes = [] } = await loadLookups();
+  const name = Object.keys(CLINIC_TYPE_IDS).find((n) => CLINIC_TYPE_IDS[n] === appType);
+  return clinicTypes.find((t) => same(t.name, name))?.id ?? null;
+}

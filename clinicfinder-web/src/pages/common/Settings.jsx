@@ -10,7 +10,7 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useI18n } from '../../context/I18nContext';
 import { useDocumentTitle } from '../../hooks';
-import { updateProfile, updateHealth, updateSettings, deactivateAccount } from '../../services/userService';
+import { updateProfile, updateHealth, updateSettings, deactivateAccount, deleteAccount } from '../../services/userService';
 import { changePassword } from '../../services/authService';
 import { resetDb } from '../../services/db';
 import { DEMO_DATA } from '../../services/seed';
@@ -241,6 +241,20 @@ function AccountTab() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [reset, setReset] = useState(false);
+  // Delete for good: the password and the email typed again
+  const [del, setDel] = useState(false);
+  const [delForm, setDelForm] = useState({ password: '', confirm: '' });
+  const [delErr, setDelErr] = useState({});
+  const closeDelete = () => { if (!busy) { setDel(false); setDelForm({ password: '', confirm: '' }); setDelErr({}); } };
+  const doDelete = async () => {
+    setBusy(true); setDelErr({});
+    try {
+      await deleteAccount({ password: delForm.password, confirmEmail: delForm.confirm });
+      setUser(null);
+      toast.info(tx('Account deleted'), { body: tx('Your account and its data were removed.') });
+      navigate('/', { replace: true });
+    } catch (e) { setDelErr(e.fields ? { ...e.fields, form: '' } : { form: e.message }); } finally { setBusy(false); }
+  };
   const signOut = async () => { await logout(); navigate('/login', { replace: true }); toast.info(tx('Signed out')); };
   const doDeactivate = async () => {
     setBusy(true);
@@ -258,6 +272,24 @@ function AccountTab() {
       {user.role !== 'admin' && (
         <div className="panel panel-pad row between wrap" style={{ borderColor: '#f5c6d0' }}><div><div className="strong" style={{ color: 'var(--rose)' }}>{tx('Deactivate account')}</div><div className="small muted">{tx('Cancels your upcoming bookings and signs you out everywhere.')}</div></div><Button variant="danger-soft" icon={Trash2} onClick={() => setDeact(true)}>{tx('Deactivate')}</Button></div>
       )}
+      {user.role !== 'admin' && (
+        <div className="panel panel-pad row between wrap" style={{ borderColor: '#f5c6d0' }}><div><div className="strong" style={{ color: 'var(--rose)' }}>{tx('Delete account')}</div><div className="small muted">{tx('Removes your account, your appointments and your prescriptions for good. This cannot be undone.')}</div></div><Button variant="danger" icon={Trash2} onClick={() => setDel(true)}>{tx('Delete account')}</Button></div>
+      )}
+      <Modal open={del} onClose={closeDelete} title={tx('Delete your account for good?')}
+        footer={<><Button variant="secondary" onClick={closeDelete} disabled={busy}>{tx('Keep my account')}</Button><Button variant="danger" loading={busy} onClick={doDelete} disabled={!delForm.password || !delForm.confirm}>{tx('Delete for good')}</Button></>}>
+        <div className="stack">
+          <div className="banner danger"><ShieldAlert aria-hidden /><div>{tx(
+            'Your profile, your appointments and your prescriptions will be deleted and cannot be recovered. Upcoming visits are cancelled and the other side is told. To keep your history, deactivate your account instead.'
+          )}</div></div>
+          {delErr.form && <p className="field-error" role="alert">{delErr.form}</p>}
+          <Field label={tx('Password')} error={delErr.password} required>
+            <PasswordInput value={delForm.password} onChange={(e) => { setDelForm((f) => ({ ...f, password: e.target.value })); setDelErr({}); }} autoComplete="current-password" data-autofocus />
+          </Field>
+          <Field label={tx('Type {0} to confirm', { 0: user.email })} error={delErr.confirm} required>
+            <Input value={delForm.confirm} onChange={(e) => { setDelForm((f) => ({ ...f, confirm: e.target.value })); setDelErr({}); }} autoComplete="off" />
+          </Field>
+        </div>
+      </Modal>
       <Modal open={deact} onClose={() => !busy && setDeact(false)} title={tx('Deactivate your account?')}
         footer={<><Button variant="secondary" onClick={() => setDeact(false)} disabled={busy}>{tx('Keep my account')}</Button><Button variant="danger" loading={busy} onClick={doDeactivate} disabled={!confirmEmail}>{tx('Deactivate account')}</Button></>}>
         <div className="stack">

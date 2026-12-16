@@ -7,9 +7,15 @@ import { specialtyIdFor, cityIdFor, bloodTypeIdFor, insuranceIdFor } from './loo
 import { SUPPORT_EMAIL } from '../../lib/constants';
 
 // API messages contain the support address; the translations hold {0} in its place
-const txApi = (msg) => (typeof msg === 'string' && msg.includes(SUPPORT_EMAIL)
-  ? tx(msg.split(SUPPORT_EMAIL).join('{0}'), { 0: SUPPORT_EMAIL })
-  : tx(msg));
+// and dates sent as @@when:…@@ / @@date:…@@ tokens become {0} too, so they are shown in the reader's language
+const DATE_TOKEN = /@@(?:when|date):[^@]+@@/;
+const txApi = (msg) => {
+  if (typeof msg !== 'string') return tx(msg);
+  if (msg.includes(SUPPORT_EMAIL)) return tx(msg.split(SUPPORT_EMAIL).join('{0}'), { 0: SUPPORT_EMAIL });
+  const token = DATE_TOKEN.exec(msg)?.[0];
+  if (token) return tx(msg.replace(token, '{0}'), { 0: token });
+  return tx(msg.replace(/^(.+) not found$/, '$1 not found.'));   // "Appointment not found" → the app's "Appointment not found."
+};
 
 export const translated = (err) => {
   if (err instanceof ApiError) {

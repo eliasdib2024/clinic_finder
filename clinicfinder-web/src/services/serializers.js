@@ -15,7 +15,7 @@ export function doctorView(db, d, { withNext = true, apptsByDoctor } = {}) {
   const user = db.users.find((u) => u.id === d.userId) || {};
   const clinic = d.clinicId ? db.clinics.find((c) => c.id === d.clinicId) : null;
   const spec = db.catalog.specialties.find((s) => s.id === d.specialtyId);
-  const appts = apptsByDoctor ? apptsByDoctor[d.id] || [] : db.appointments.filter((a) => a.doctorId === d.id);
+  const appts = (apptsByDoctor ? apptsByDoctor[d.id] || [] : db.appointments.filter((a) => a.doctorId === d.id)).concat(d.busy || []);   // busy: booked times from the API
   // Doctor pictures were removed: drop any stored by an older version.
   const { photo: _legacyPhoto, ...doc } = d; // eslint-disable-line no-unused-vars
   return {
