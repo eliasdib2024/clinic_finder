@@ -10,7 +10,8 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useI18n } from '../../context/I18nContext';
 import { useDocumentTitle } from '../../hooks';
-import { updateProfile, updateHealth, updateSettings, deactivateAccount, deleteAccount } from '../../services/userService';
+import { updateProfile, updateHealth, updateSettings, deleteAccount } from '../../services/userService';
+import { useSignOut } from '../../components/shared/SignOut';
 import { changePassword } from '../../services/authService';
 import { resetDb } from '../../services/db';
 import { DEMO_DATA } from '../../services/seed';
@@ -236,9 +237,6 @@ function AccountTab() {
   const { user, logout, setUser } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const [deact, setDeact] = useState(false);
-  const [confirmEmail, setConfirmEmail] = useState('');
-  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [reset, setReset] = useState(false);
   // Delete for good: the password and the email typed again
@@ -255,22 +253,14 @@ function AccountTab() {
       navigate('/', { replace: true });
     } catch (e) { setDelErr(e.fields ? { ...e.fields, form: '' } : { form: e.message }); } finally { setBusy(false); }
   };
-  const signOut = async () => { await logout(); navigate('/login', { replace: true }); toast.info(tx('Signed out')); };
-  const doDeactivate = async () => {
-    setBusy(true);
-    try { await deactivateAccount(confirmEmail); setUser(null); toast.info(tx('Account deactivated'), { body: tx('Your upcoming bookings were cancelled.') }); navigate('/', { replace: true }); }
-    catch (e) { setErr(e.fields?.confirm || e.message); } finally { setBusy(false); }
-  };
+  const signOut = useSignOut();   // asks "Are you sure?" first
   return (
     <div className="stack" style={{ maxWidth: 620, '--gap': '20px' }}>
-      <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Sign out')}</div><div className="small muted">{tx('End your session on this device.')}</div></div><Button variant="secondary" icon={LogOut} onClick={signOut}>{tx('Sign out')}</Button></div>
+      <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Sign out')}</div><div className="small muted">{tx('End your session on this device.')}</div></div><Button variant="secondary" icon={LogOut} onClick={signOut.ask}>{tx('Sign out')}</Button></div>
       {DEMO_DATA && (
       <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Reset demo data')}</div><div className="small muted">{tx(
         'Restore the original demo doctors, patients and bookings. You’ll be signed out.'
       )}</div></div><Button variant="secondary" icon={RotateCcw} onClick={() => setReset(true)}>{tx('Reset data')}</Button></div>
-      )}
-      {user.role !== 'admin' && (
-        <div className="panel panel-pad row between wrap" style={{ borderColor: '#f5c6d0' }}><div><div className="strong" style={{ color: 'var(--rose)' }}>{tx('Deactivate account')}</div><div className="small muted">{tx('Cancels your upcoming bookings and signs you out everywhere.')}</div></div><Button variant="danger-soft" icon={Trash2} onClick={() => setDeact(true)}>{tx('Deactivate')}</Button></div>
       )}
       {user.role !== 'admin' && (
         <div className="panel panel-pad row between wrap" style={{ borderColor: '#f5c6d0' }}><div><div className="strong" style={{ color: 'var(--rose)' }}>{tx('Delete account')}</div><div className="small muted">{tx('Removes your account, your appointments and your prescriptions for good. This cannot be undone.')}</div></div><Button variant="danger" icon={Trash2} onClick={() => setDel(true)}>{tx('Delete account')}</Button></div>
@@ -279,7 +269,7 @@ function AccountTab() {
         footer={<><Button variant="secondary" onClick={closeDelete} disabled={busy}>{tx('Keep my account')}</Button><Button variant="danger" loading={busy} onClick={doDelete} disabled={!delForm.password || !delForm.confirm}>{tx('Delete for good')}</Button></>}>
         <div className="stack">
           <div className="banner danger"><ShieldAlert aria-hidden /><div>{tx(
-            'Your profile, your appointments and your prescriptions will be deleted and cannot be recovered. Upcoming visits are cancelled and the other side is told. To keep your history, deactivate your account instead.'
+            'Your profile, your appointments and your prescriptions will be deleted and cannot be recovered. Upcoming visits are cancelled and the other side is told.'
           )}</div></div>
           {delErr.form && <p className="field-error" role="alert">{delErr.form}</p>}
           <Field label={tx('Password')} error={delErr.password} required>
@@ -290,17 +280,7 @@ function AccountTab() {
           </Field>
         </div>
       </Modal>
-      <Modal open={deact} onClose={() => !busy && setDeact(false)} title={tx('Deactivate your account?')}
-        footer={<><Button variant="secondary" onClick={() => setDeact(false)} disabled={busy}>{tx('Keep my account')}</Button><Button variant="danger" loading={busy} onClick={doDeactivate} disabled={!confirmEmail}>{tx('Deactivate account')}</Button></>}>
-        <div className="stack">
-          <div className="banner danger"><ShieldAlert aria-hidden /><div>{tx(
-            'All your pending and confirmed appointments will be cancelled and doctors notified. Contact support to restore the account later.'
-          )}</div></div>
-          <Field label={tx('Type {0} to confirm', {
-            0: user.email
-          })} error={err}><Input value={confirmEmail} onChange={(e) => { setConfirmEmail(e.target.value); setErr(''); }} autoComplete="off" data-autofocus /></Field>
-        </div>
-      </Modal>
+      {signOut.dialog}
       <ConfirmDialog open={reset} onClose={() => setReset(false)} title={tx('Reset all demo data?')} confirmLabel={tx('Reset data')} description={tx(
         'Every change made in this browser — bookings, prescriptions, accounts — will be replaced with the original demo data.'
       )}

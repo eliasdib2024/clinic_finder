@@ -122,6 +122,7 @@ users: 0
 | `npm run db:deploy` | Production: applies existing migrations and never creates new ones |
 | `npm run db:studio` | Opens Prisma Studio, a browser UI to view and edit the data |
 | `npm run db:test` | Checks that the database connection works |
+| `npm run db:check` | Checks the database is in step with the code: every migration applied, the generated client reads every table, the reference data is seeded. Prints the command to run for anything missing |
 | `npm run lint:api` | Checks `docs/openapi.yaml` (valid OpenAPI 3.1, every `$ref` resolves) |
 | `npm run clinics:import` | Imports / refreshes the real clinics of Lebanon from OpenStreetMap |
 | `npm run mail:test -- you@example.com` | Sends one test email with the `.env` mail settings |
@@ -245,7 +246,7 @@ and again here with Zod (+ checks that every id exists). Errors use the same pro
 | Patient sign-up step 2 | `PUT /patients/me/health-profile` | `patient_dob`, `city_id`, `blood_id`, `insurance_id`, `patient_insurance_number`, `patient_no_known_allergies`, `patient_allergies` rows, **`patient_onboarding = done`** |
 | Settings → Health & insurance | `PATCH /patients/me/health-profile` | the same columns + `patient_emergency_contact` |
 | Settings → Password | `PATCH /users/me/password` | `user_password_hash` |
-| Settings → Danger zone | `POST /users/me/deactivate` | `user_status = deactivated`, `user_status_reason` |
+| Settings → Delete account | `DELETE /users/me` | deletes the `users` row with its profile, `appointments` and `prescriptions` |
 | Doctor → Practice profile | `PATCH /doctors/me` | `clinic_id`, `practice_name`, `practice_address`, `practice_phone`, `practice_latitude` / `practice_longitude` (own practice pin), `city_id`, `doctor_fee`, `doctor_experience`, `doctor_bio`, `doctor_video_consult`, `doctor_languages`, `doctor_insurances`, `doctor_educations` rows |
 | Doctor → Re-submit application | `POST /doctors/me/verification` | `doctor_license`, `verification_status = pending`, `verification_resubmitted`, `verification_note` |
 
@@ -277,7 +278,7 @@ Booking rules are checked on the server (`src/utils/slots.js`, the same engine a
 14-day window, working hours and breaks, days off, at least 15 minutes ahead, no overlap for the doctor or the patient.
 A booking takes a PostgreSQL advisory lock per doctor and per patient, so two people can never take the same slot.
 "Today" and "now" are Lebanon's (Asia/Beirut), whatever time zone the server runs in.
-Suspending or deactivating an account cancels its future visits and notifies the other side.
+Suspending an account (admin) or deleting it (admin, or the user from Settings) cancels its future visits and notifies the other side.
 
 ## API documentation (Swagger UI)
 

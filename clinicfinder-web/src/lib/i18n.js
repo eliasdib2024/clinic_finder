@@ -64,7 +64,7 @@ export const hasTranslation = (source) => current === 'en' || SOURCES[current]?.
 
 export const DICT = {
   en: {
-    'nav.nearMe': 'Near me', 'nav.findDoctor': 'Find a doctor', 'nav.specialties': 'Specialties', 'nav.howItWorks': 'How it works', 'nav.forDoctors': 'For doctors', 'nav.verify': 'Verify a prescription',
+    'nav.findDoctor': 'Find a doctor', 'nav.specialties': 'Specialties', 'nav.howItWorks': 'How it works', 'nav.forDoctors': 'For doctors', 'nav.verify': 'Verify a prescription',
     'nav.signIn': 'Sign in', 'nav.signUp': 'Create account', 'nav.dashboard': 'Go to dashboard',
     'nav.overview': 'Overview', 'nav.search': 'Find a doctor', 'nav.appointments': 'Appointments', 'nav.prescriptions': 'Prescriptions', 'nav.settings': 'Settings',
     'nav.patients': 'Patients', 'nav.schedule': 'Availability', 'nav.profile': 'Practice profile', 'nav.newRx': 'New prescription',
@@ -75,7 +75,7 @@ export const DICT = {
     'common.save': 'Save changes', 'common.cancel': 'Cancel', 'common.language': 'Language',
   },
   fr: {
-    'nav.nearMe': 'Près de moi', 'nav.findDoctor': 'Trouver un médecin', 'nav.specialties': 'Spécialités', 'nav.howItWorks': 'Comment ça marche', 'nav.forDoctors': 'Médecins', 'nav.verify': 'Vérifier une ordonnance',
+    'nav.findDoctor': 'Trouver un médecin', 'nav.specialties': 'Spécialités', 'nav.howItWorks': 'Comment ça marche', 'nav.forDoctors': 'Médecins', 'nav.verify': 'Vérifier une ordonnance',
     'nav.signIn': 'Se connecter', 'nav.signUp': 'Créer un compte', 'nav.dashboard': 'Mon espace',
     'nav.overview': 'Accueil', 'nav.search': 'Trouver un médecin', 'nav.appointments': 'Rendez-vous', 'nav.prescriptions': 'Ordonnances', 'nav.settings': 'Paramètres',
     'nav.patients': 'Patients', 'nav.schedule': 'Disponibilités', 'nav.profile': 'Profil du cabinet', 'nav.newRx': 'Nouvelle ordonnance',
@@ -86,7 +86,7 @@ export const DICT = {
     'common.save': 'Enregistrer', 'common.cancel': 'Annuler', 'common.language': 'Langue',
   },
   ar: {
-    'nav.nearMe': 'بالقرب منّي', 'nav.findDoctor': 'ابحث عن طبيب', 'nav.specialties': 'الاختصاصات', 'nav.howItWorks': 'كيف يعمل', 'nav.forDoctors': 'للأطباء', 'nav.verify': 'التحقق من وصفة',
+    'nav.findDoctor': 'ابحث عن طبيب', 'nav.specialties': 'الاختصاصات', 'nav.howItWorks': 'كيف يعمل', 'nav.forDoctors': 'للأطباء', 'nav.verify': 'التحقق من وصفة',
     'nav.signIn': 'تسجيل الدخول', 'nav.signUp': 'إنشاء حساب', 'nav.dashboard': 'لوحتي',
     'nav.overview': 'الرئيسية', 'nav.search': 'ابحث عن طبيب', 'nav.appointments': 'المواعيد', 'nav.prescriptions': 'الوصفات', 'nav.settings': 'الإعدادات',
     'nav.patients': 'المرضى', 'nav.schedule': 'أوقات العمل', 'nav.profile': 'ملف العيادة', 'nav.newRx': 'وصفة جديدة',

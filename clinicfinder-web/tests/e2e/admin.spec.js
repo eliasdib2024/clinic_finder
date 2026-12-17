@@ -29,6 +29,7 @@ test('admin suspends a user, who can no longer sign in', async ({ page }) => {
   await toast(page, 'Nadine Khalil suspended');
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('button', { name: 'Patient', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'suspended' })).toBeVisible();
 });

@@ -188,7 +188,7 @@ export default function PracticeProfile() {
                   <div className="row between wrap" style={{ '--gap': '8px' }}>
                     <div>
                       <div className="strong small">{tx('Location on the map')}</div>
-                      <div className="tiny muted">{form.pin ? tx('Patients nearby see your practice in “Near me”. Drag the pin to adjust it.') : tx('Tap the map where your practice is, so patients nearby can find you.')}</div>
+                      <div className="tiny muted">{form.pin ? tx('Patients nearby see your practice when they search by distance in Find a doctor. Drag the pin to adjust it.') : tx('Tap the map where your practice is, so patients nearby can find you.')}</div>
                     </div>
                     <div className="row" style={{ '--gap': '6px' }}>
                       <Button size="sm" variant="secondary" icon={LocateFixed} onClick={pinHere}>{tx('I’m at my practice')}</Button>
@@ -196,7 +196,7 @@ export default function PracticeProfile() {
                     </div>
                   </div>
                   <MapBox picker value={form.pin} onChange={(p) => (inLebanon(p) ? set('pin', p) : toast.error(tx('This position is outside Lebanon')))} height={280} zoom={16} label={tx('Practice location')} />
-                  {!form.pin && <div className="banner warning small"><MapPin aria-hidden /><div>{tx('Without a pin, your practice does not appear in “Near me” searches.')}</div></div>}
+                  {!form.pin && <div className="banner warning small"><MapPin aria-hidden /><div>{tx('Without a pin, your practice is placed at the town centre in distance searches.')}</div></div>}
                 </div>
               </>
             )}

@@ -2,9 +2,14 @@
 import { prisma } from '../config/prisma.js';
 import { USER_PROFILE_INCLUDE } from './includes.js';
 
+// Everything the admin's review shows: the practice, languages, insurances accepted and education
 const DOCTOR_WITH_USER = {
   specialty: true,
   city: { include: { governorate: true } },
+  clinic: { include: { city: { include: { governorate: true } } } },
+  languages: { include: { language: true }, orderBy: { languageId: 'asc' } },
+  insurances: { include: { insurance: true }, orderBy: { insuranceId: 'asc' } },
+  educations: { orderBy: [{ year: 'desc' }, { id: 'asc' }] },
   user: { select: { id: true, fullName: true, email: true, emailVerified: true, phone: true, status: true, createdAt: true } },
   reviewedBy: { select: { id: true, fullName: true } },
 };

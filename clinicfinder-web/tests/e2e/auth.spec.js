@@ -113,11 +113,21 @@ test('forgot password: email, 6-digit code, new password', async ({ page }) => {
   await expect(page).toHaveURL(/\/doctor$/);
 });
 
-test('logout ends the session', async ({ page }) => {
+test('logout asks first, ends the session and keeps the email', async ({ page }) => {
   await loginAs(page, 'Admin');
+  // "Stay signed in" keeps the session
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sign out?' });
+  await expect(dialog).toContainText('Are you sure you want to sign out?');
+  await dialog.getByRole('button', { name: 'Stay signed in' }).click();
+  await expect(page).toHaveURL(/\/admin/);
+  // Confirming signs out
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel('Email')).toHaveValue('admin@clinicfinder.lb');
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/login$/);
 });

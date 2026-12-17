@@ -9,8 +9,8 @@ import { NotificationsMenu } from './NotificationsMenu';
 import { LanguageMenu } from './LanguageMenu';
 import { Avatar, Drawer, Menu } from '../ui';
 import { useAuth } from '../../context/AuthContext';
+import { useSignOut } from '../shared/SignOut';
 import { useI18n } from '../../context/I18nContext';
-import { useToast } from '../../context/ToastContext';
 import { listMyAppointments } from '../../services/appointmentService';
 import { listDoctorsByVerification } from '../../services/adminService';
 import { getMyDoctorProfile } from '../../services/doctorService';
@@ -50,9 +50,8 @@ function SideNav({ role, counts, onNavigate, inDrawer }) {
 }
 
 export function DashboardLayout({ role }) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { t } = useI18n();
-  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [drawer, setDrawer] = useState(false);
@@ -68,7 +67,7 @@ export function DashboardLayout({ role }) {
     if (role === 'admin') listDoctorsByVerification('pending').then((l) => setCounts({ verifications: l.length })).catch(() => {});
   }, [role, location.pathname, location.search]);
 
-  const signOut = async () => { await logout(); toast.info(tx('Signed out'), { body: tx('See you soon.') }); navigate('/login', { replace: true }); };
+  const signOut = useSignOut();   // asks "Are you sure?" first
   const current = NAV[role].find((i) => !i.section && isActive(i, location.pathname));
 
   return (
@@ -100,7 +99,7 @@ export function DashboardLayout({ role }) {
               {role === 'doctor' && <button className="menu-item" role="menuitem" data-close onClick={() => navigate('/doctor/profile')}><UserRound />{tx('Practice profile')}</button>}
               <button className="menu-item" role="menuitem" data-close onClick={() => navigate(`/${role}/settings`)}><Settings />{t('nav.settings')}</button>
               <div className="menu-sep" />
-              <button className="menu-item danger" role="menuitem" data-close onClick={signOut}><LogOut />{t('nav.signOut')}</button>
+              <button className="menu-item danger" role="menuitem" data-close onClick={signOut.ask}><LogOut />{t('nav.signOut')}</button>
             </Menu>
           </div>
         </header>
@@ -125,6 +124,7 @@ export function DashboardLayout({ role }) {
           </div>
         </main>
       </div>
+      {signOut.dialog}
     </div>
   );
 }

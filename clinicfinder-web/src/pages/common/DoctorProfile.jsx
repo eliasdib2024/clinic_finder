@@ -116,7 +116,7 @@ export default function DoctorProfile({ base = 'patient' }) {
               <div className="grid grid-2" style={{ '--gap': '20px', marginTop: 6 }}>
                 <div className="stack" style={{ '--gap': '8px' }}>
                   <h3 className="small strong row" style={{ '--gap': '8px' }}><Languages size={16} className="muted" aria-hidden />{tx('Languages')}</h3>
-                  <div className="chips">{d.languageNames.map((l) => <Badge key={l} tone="slate">{l}</Badge>)}</div>
+                  <div className="chips">{d.languageNames.length ? d.languageNames.map((l) => <Badge key={l} tone="slate">{l}</Badge>) : <span className="small muted">{tx('Not specified')}</span>}</div>
                 </div>
                 <div className="stack" style={{ '--gap': '8px' }}>
                   <h3 className="small strong row" style={{ '--gap': '8px' }}><ShieldCheck size={16} className="muted" aria-hidden />{tx('Accepted insurance')}</h3>

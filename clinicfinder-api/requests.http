@@ -177,7 +177,7 @@ Content-Type: application/json
 
 { "status": "active" }
 
-### Delete -> 204 (409 if the account has appointments or prescriptions: deactivate it instead)
+### Delete for good -> 204 (the account, its appointments and its prescriptions)
 DELETE {{base}}/users/{{patientLogin.response.body.user.id}}
 Authorization: Bearer {{adminLogin.response.body.token}}
 
@@ -214,13 +214,6 @@ Authorization: Bearer {{patientSignup.response.body.token}}
 Content-Type: application/json
 
 { "emergencyContact": "03 444 555" }
-
-### Settings → Danger zone: deactivate my account (type the account's email) -> 204, signed out everywhere
-POST {{base}}/users/me/deactivate
-Authorization: Bearer {{patientSignup.response.body.token}}
-Content-Type: application/json
-
-{ "confirmEmail": "nadine.new@example.com" }
 
 ########## FORGOT PASSWORD ##########
 ### With MAIL_TRANSPORT=console the email (and its code) is printed in the API terminal.

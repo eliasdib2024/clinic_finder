@@ -83,7 +83,7 @@ export default function AdminVerifications() {
               <dt>{tx('Location')}</dt><dd><bdi>{review.location.name}</bdi><div className="small muted">{review.location.address ? <><bdi>{review.location.address}</bdi>, </> : ''}{tx(review.city)}, {review.governorateName}</div></dd>
               <dt>{tx('Experience')}</dt><dd>{review.experience}{' '}{tx('years')}</dd>
               <dt>{tx('Fee')}</dt><dd>{currency(review.fee)}</dd>
-              <dt>{tx('Languages')}</dt><dd>{review.languageNames.join(', ')}</dd>
+              <dt>{tx('Languages')}</dt><dd>{review.languageNames.length ? review.languageNames.join(', ') : <span className="muted">{tx('Not specified')}</span>}</dd>
               <dt>{tx('Submitted')}</dt><dd>{formatDate(review.verification.submittedAt.slice(0, 10))}</dd>
               {review.verification.note && <><dt>{tx('Doctor’s note')}</dt><dd>{review.verification.note}</dd></>}
             </dl>

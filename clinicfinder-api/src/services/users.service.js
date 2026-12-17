@@ -99,19 +99,6 @@ export async function updateMe(userId, { name, email, phone, genderId, language,
   return toUserDto(updated);
 }
 
-// Settings → Danger zone. Signs the user out everywhere (the token check refuses inactive accounts).
-// An administrator can restore the account from the admin panel.
-export async function deactivateMe(userId, { confirmEmail }) {
-  const user = await usersRepository.findById(userId);
-  if (!user) throw notFound('User');
-  if (user.role === 'admin') throw forbidden('Administrator accounts cannot be deactivated here.');
-  if (confirmEmail !== user.email) throw validationFailed([{ field: 'confirmEmail', message: 'Email does not match.' }]);
-
-  await usersRepository.update(userId, { status: 'deactivated', statusReason: 'Deactivated by the user' });
-  await cancelFutureFor(userId, 'Cancelled — account closed');
-  await activity.logActivity('{0} deactivated their account', 'user', { 0: user.fullName });
-}
-
 async function findOther(adminId, id) {
   if (id === adminId) throw forbidden('You cannot change your own account here.');
   const user = await usersRepository.findById(id);

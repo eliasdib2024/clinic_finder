@@ -219,7 +219,7 @@ export function NearbyClinics({ origin, setOrigin }) {
   };
 
   if (!isApiConfigured()) {
-    return <div className="panel"><EmptyState icon={MapPinOff} title={tx('Near me needs the ClinicFinder server')}>{tx('Set VITE_API_URL to the API address to search real clinics and doctors around you.')}</EmptyState></div>;
+    return <div className="panel"><EmptyState icon={MapPinOff} title={tx('The map needs the ClinicFinder server')}>{tx('Set VITE_API_URL to the API address to search real clinics and doctors around you.')}</EmptyState></div>;
   }
   if (!origin) {
     return <div className="panel"><EmptyState icon={MapPin} title={tx('Find care near you')}>{tx('Share your location or choose your area above to see the closest clinics and hospitals.')}</EmptyState></div>;

@@ -117,26 +117,6 @@ export async function updateSettings(patch) {
 }
 
 /** Deactivate own account: cancels future bookings and signs out everywhere. */
-export async function deactivateAccount(confirmEmail) {
-  // Frontend check first (the API checks it again)
-  await request((db) => {
-    const user = requireUser(db, ['patient', 'doctor']);
-    if (String(confirmEmail).trim().toLowerCase() !== user.email) throw new ApiError(tx('Type your email address exactly to confirm.'), 422, { confirm: tx('Email does not match.') });
-  }, { latency: 0 });
-  if (isApiConfigured()) return profileApi.deactivateAccount(confirmEmail);
-  return request((db) => {
-    const user = requireUser(db, ['patient', 'doctor']);
-    user.status = 'deactivated';
-    cancelFutureFor(db, user, 'Account deactivated');
-    for (const [t, s] of Object.entries(db.sessions)) if (s.userId === user.id) delete db.sessions[t];
-    setToken(null);
-    logActivity(db, '{0} deactivated their account', 'user', {
-      0: user.name
-    });
-    return { ok: true };
-  });
-}
-
 /** Demo mode: removes an account and everything that belongs to it from the browser store. */
 export function eraseAccountFrom(db, user) {
   const doctor = user.role === 'doctor' ? db.doctors.find((d) => d.userId === user.id) : null;

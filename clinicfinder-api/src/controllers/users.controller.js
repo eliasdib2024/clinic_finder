@@ -38,8 +38,3 @@ export async function deleteMe(req, res) {
   res.sendStatus(204);
 }
 
-export async function deactivateMe(req, res) {
-  await usersService.deactivateMe(req.user.id, req.body);
-  req.log.info({ userId: req.user.id }, 'account deactivated by its owner');
-  res.sendStatus(204);
-}

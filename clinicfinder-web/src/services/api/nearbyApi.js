@@ -1,4 +1,4 @@
-// "Near me" endpoints of clinicfinder-api (public – no sign-in needed).
+// Distance-search endpoints of clinicfinder-api (public – no sign-in needed): Find a doctor → Clinics & hospitals.
 // The position is sent only to answer the request; the API does not store it.
 import { http } from '../http';
 import { translated } from './authApi';

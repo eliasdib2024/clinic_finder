@@ -49,16 +49,6 @@ export async function updateHealth(v) {
   return send(() => http.patch('/patients/me/health-profile', body, { fieldMap: { cityId: 'city', bloodTypeId: 'bloodType' } }));
 }
 
-/** Settings → Danger zone. The account is deactivated in the database, then the user is signed out. */
-export async function deactivateAccount(confirmEmail) {
-  try {
-    await http.post('/users/me/deactivate', { confirmEmail: String(confirmEmail).trim() }, { fieldMap: { confirmEmail: 'confirm' } });
-  } catch (err) { throw translated(err); }
-  setApiToken(null);
-  await closeMockSession();
-  return { ok: true };
-}
-
 /** Settings → Danger zone → Delete my account. Everything is deleted in the database, then the user is signed out. */
 export async function deleteAccount({ password, confirmEmail }) {
   try {

@@ -75,7 +75,7 @@ export function Drawer({ open, ...props }) {
  * Confirmation for destructive / important actions.
  * withReason: shows a required textarea; onConfirm(reason) may return a promise.
  */
-export function ConfirmDialog({ open, onClose, onConfirm, title, description, confirmLabel = 'Confirm', tone = 'danger', withReason, reasonLabel = 'Reason', reasonPlaceholder, minReason = 3, children }) {
+export function ConfirmDialog({ open, onClose, onConfirm, title, description, confirmLabel = 'Confirm', cancelLabel = 'Keep as is', tone = 'danger', withReason, reasonLabel = 'Reason', reasonPlaceholder, minReason = 3, children }) {
   confirmLabel = tx(confirmLabel); reasonLabel = tx(reasonLabel);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -90,7 +90,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, description, co
   };
   return (
     <Modal open={open} onClose={close} title={title}
-      footer={<><Button variant="secondary" onClick={close} disabled={busy}>{tx('Keep as is')}</Button><Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={confirm} loading={busy}>{confirmLabel}</Button></>}>
+      footer={<><Button variant="secondary" onClick={close} disabled={busy}>{tx(cancelLabel)}</Button><Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={confirm} loading={busy}>{confirmLabel}</Button></>}>
       <div className="stack" style={{ '--gap': '14px' }}>
         {tone === 'danger' && !withReason && description && (
           <div className="banner danger"><AlertTriangle aria-hidden /><div>{description}</div></div>

@@ -542,23 +542,6 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
-  /users/me/deactivate:
-    post:
-      tags: [Users]
-      summary: Settings → Danger zone – deactivate my account
-      description: Patients and doctors only. Signs the user out everywhere; an administrator can restore it.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/DeactivateInput" }
-            example: { confirmEmail: nadine@example.com }
-      responses:
-        "204": { description: Account deactivated }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "422": { $ref: "#/components/responses/ValidationError" }
-
   /users:
     get:
       tags: [Users]
@@ -594,7 +577,7 @@ paths:
       description: |
         Permanent. Future visits are cancelled first and the other side is notified; then the account, its profile,
         its appointments and its prescriptions (as patient or as doctor) are deleted. Administrator accounts and your
-        own account cannot be deleted here (403). To keep the history, suspend or deactivate instead (PATCH /users/{id}/status).
+        own account cannot be deleted here (403). To keep the history, suspend the account instead (PATCH /users/{id}/status).
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1532,11 +1515,6 @@ components:
       properties:
         currentPassword: { type: string, minLength: 1, maxLength: 128 }
         newPassword: { $ref: "#/components/schemas/Password" }
-    DeactivateInput:
-      type: object
-      additionalProperties: false
-      required: [confirmEmail]
-      properties: { confirmEmail: { type: string, description: "the account's email, typed to confirm" } }
     StatusChange:
       type: object
       additionalProperties: false
