@@ -27,8 +27,7 @@ test('doctor issues a prescription with an allergy warning', async ({ page }) =>
   await expect(page.getByText('Enter the diagnosis.')).toBeVisible();
   await page.getByLabel('Primary diagnosis').fill('Acute bacterial sinusitis');
   const med = page.getByLabel('Medication 1', { exact: true });
-  await med.fill('Amoxi');
-  await page.getByRole('option', { name: /Amoxicillin 500 mg/ }).click();
+  await med.fill('Amoxicillin 500 mg');   // a plain text field: any name can be typed
   await expect(page.getByText(/Possible allergy conflict/)).toBeVisible();
   await page.getByLabel('Dose', { exact: true }).fill('1 capsule');
   await page.getByLabel('Frequency', { exact: true }).selectOption('Three times daily');

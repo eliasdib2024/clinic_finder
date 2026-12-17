@@ -10,9 +10,21 @@ import { isApiConfigured } from './http';
 import * as profileApi from './api/profileApi';
 import * as directoryApi from './api/directoryApi';
 import * as careApi from './api/careApi';
+import { apiIdOfPublicDoctor } from './api/bridge';
 import { getDb } from './db';
 
 const apiDoctorIdOf = (doctorId) => careApi.doctorApiId(doctorId, getDb().doctors.find((d) => d.id === doctorId)?.apiId);
+
+/**
+ * A doctor by the id used in links. Links to database doctors look like 'd_api_12'; a browser that was
+ * used by that doctor or by an admin may keep the same doctor under an older id, so fall back to the database id.
+ */
+export const findDoctor = (db, id) => {
+  const direct = db.doctors.find((x) => x.id === id);
+  if (direct) return direct;
+  const apiId = apiIdOfPublicDoctor(id);
+  return apiId ? db.doctors.find((x) => x.apiId === apiId) : undefined;
+};
 
 const visible = (db, d) => d.verification.status === 'approved' && db.users.find((u) => u.id === d.userId)?.status === 'active';
 
@@ -109,11 +121,11 @@ export async function getFeaturedDoctors(limit = 6) {
 export async function getDoctor(id) {
   if (isApiConfigured()) {
     // Latest public profile from the database (a link may be opened in a browser that has never seen this doctor)
-    const known = await request((db) => db.doctors.find((x) => x.id === id)?.apiId ?? null, { latency: 0 });
+    const known = await request((db) => findDoctor(db, id)?.apiId ?? null, { latency: 0 });
     await directoryApi.refreshPublicDoctor(id, known ?? undefined).catch(() => {});
   }
   return request((db) => {
-    const d = db.doctors.find((x) => x.id === id);
+    const d = findDoctor(db, id);
     const me = currentUser(db);
     const isSelfOrAdmin = me && (me.role === 'admin' || me.id === d?.userId);
     if (!d || (!visible(db, d) && !isSelfOrAdmin)) throw new ApiError(tx('This doctor could not be found.'), 404);

@@ -1,5 +1,7 @@
 import { tx } from '../../lib/i18n';
+import { useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
+import { prescriptionFileName } from '../../lib/format';
 import { ArrowLeft, Printer, Copy, ShieldCheck } from 'lucide-react';
 import { Button, Skeleton, ErrorState } from '../../components/ui';
 import { PrescriptionDocument } from '../../components/shared/PrescriptionDocument';
@@ -16,6 +18,17 @@ export default function PrescriptionPage() {
   useDocumentTitle(data ? tx('Prescription {0}', {
     0: data.code
   }) : tx('Prescription'));
+  // "Save as PDF" names the file after the page title: use "PatientName_diagnosis" while printing
+  // (works for the button and for Ctrl+P), then put the normal title back.
+  useEffect(() => {
+    if (!data) return undefined;
+    let previous = '';
+    const before = () => { previous = document.title; document.title = prescriptionFileName(data); };
+    const after = () => { if (previous) document.title = previous; };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, [data]);
   const copy = async () => { try { await navigator.clipboard.writeText(data.code); toast.success(tx('Code copied'), { body: data.code }); } catch { toast.info(data.code); } };
   return (
     <div style={{ maxWidth: 880, marginInline: 'auto' }}>

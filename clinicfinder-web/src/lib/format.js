@@ -28,3 +28,14 @@ const HUES = [172, 186, 199, 160, 210, 150, 192, 220];
 export const hueFor = (s = '') => HUES[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 
 export const truncate = (s = '', n = 120) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * File name for a saved prescription: "PatientName_diagnosis" (the browser adds .pdf).
+ * Characters Windows and macOS refuse in file names are removed; spaces stay.
+ */
+export function prescriptionFileName(rx) {
+  const clean = (v) => String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = clean(rx?.patient?.name) || 'Patient';
+  const description = clean(rx?.diagnosis) || clean(rx?.code) || 'Prescription';
+  return `${name}_${description}`.slice(0, 150);
+}

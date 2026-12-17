@@ -680,7 +680,7 @@ export default {
   "Medical conference": "مؤتمر طبي",
   "Medication": "الدواء",
   "Medication is required.": "الدواء مطلوب.",
-  "Medication names autocomplete. Allergy conflicts are flagged before you sign.": "تكتمل أسماء الأدوية تلقائيًا، وتُنبَّه إلى تعارضات الحساسية قبل التوقيع.",
+  "Type any medication name. Allergy conflicts are flagged before you sign.": "اكتب اسم أي دواء. تُنبَّه إلى تعارضات الحساسية قبل التوقيع.",
   "Medication {0}": "الدواء {0}",
   "Medications": "الأدوية",
   "Medications, foods or materials. Press Enter to add.": "أدوية أو أطعمة أو مواد. اضغط Enter للإضافة.",
@@ -1047,7 +1047,6 @@ export default {
   "Specialty": "اختصاص",
   "Specialty residency": "إقامة تخصصية",
   "Square JPG or PNG, cropped automatically.": "صورة مربعة JPG أو PNG، تُقصّ تلقائيًا.",
-  "Start typing, e.g. Amox…": "ابدأ الكتابة، مثلًا: Amox…",
   "Start with what you need.": "ابدأ بما تحتاجه.",
   "Status": "الحالة",
   "Step {0} of 2": "الخطوة {0} من 2",
@@ -1575,4 +1574,5 @@ export default {
   "Sign out?": "تسجيل الخروج؟",
   "Are you sure you want to sign out? You will need your password to sign in again.": "هل أنت متأكد أنك تريد تسجيل الخروج؟ ستحتاج إلى كلمة المرور لتسجيل الدخول مجددًا.",
   "Stay signed in": "البقاء متصلًا",
+  "e.g. Amoxicillin 500 mg": "مثال: أموكسيسيلين 500 ملغ",
 };

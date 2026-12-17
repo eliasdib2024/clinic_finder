@@ -70,10 +70,13 @@ function upsertMockUser(db, apiUser) {
   if (apiUser.role !== 'doctor') db.doctors = db.doctors.filter((d) => d.userId !== user.id);
   if (apiUser.role === 'doctor' && apiUser.doctor) {
     const d = apiUser.doctor;
-    let doctor = db.doctors.find((x) => x.userId === user.id);
+    // One browser copy per database doctor: it may already exist from search results (id d_api_N)
+    let doctor = db.doctors.find((x) => x.userId === user.id) || (d.id && db.doctors.find((x) => x.apiId === d.id));
+    if (doctor) doctor.userId = user.id;
     if (!doctor) {
       doctor = {
-        id: newId('d'), userId: user.id, clinicId: null, fee: d.fee ?? 50, languages: ['ar', 'en'], insurances: [],
+        // Same id as in search results and appointment links, so /patient/doctors/d_api_N always finds it
+        id: d.id ? publicDoctorId(d.id) : newId('d'), userId: user.id, clinicId: null, fee: d.fee ?? 50, languages: ['ar', 'en'], insurances: [],
         experience: 0, education: [], bio: '', rating: 0, reviewsCount: 0, schedule: defaultSchedule(),
         slotLength: 30, autoConfirm: false, videoConsult: true, blockedDates: [],
         practice: { name: d.practiceName || `${apiUser.name} Clinic`, address: d.practiceAddress || '', phone: '' },

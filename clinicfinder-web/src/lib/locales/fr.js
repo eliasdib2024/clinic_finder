@@ -680,7 +680,7 @@ export default {
   "Medical conference": "Congrès médical",
   "Medication": "Médicament",
   "Medication is required.": "Le médicament est obligatoire.",
-  "Medication names autocomplete. Allergy conflicts are flagged before you sign.": "Les noms de médicaments se complètent automatiquement. Les conflits d’allergie sont signalés avant la signature.",
+  "Type any medication name. Allergy conflicts are flagged before you sign.": "Saisissez librement le nom du médicament. Les conflits d’allergie sont signalés avant la signature.",
   "Medication {0}": "Médicament {0}",
   "Medications": "Médicaments",
   "Medications, foods or materials. Press Enter to add.": "Médicaments, aliments ou matières. Appuyez sur Entrée pour ajouter.",
@@ -1047,7 +1047,6 @@ export default {
   "Specialty": "Spécialité",
   "Specialty residency": "Internat de spécialité",
   "Square JPG or PNG, cropped automatically.": "JPG ou PNG carré, recadré automatiquement.",
-  "Start typing, e.g. Amox…": "Commencez à taper, ex. Amox…",
   "Start with what you need.": "Commencez par ce dont vous avez besoin.",
   "Status": "Statut",
   "Step {0} of 2": "Étape {0} sur 2",
@@ -1575,4 +1574,5 @@ export default {
   "Sign out?": "Se déconnecter ?",
   "Are you sure you want to sign out? You will need your password to sign in again.": "Voulez-vous vraiment vous déconnecter ? Vous aurez besoin de votre mot de passe pour vous reconnecter.",
   "Stay signed in": "Rester connecté",
+  "e.g. Amoxicillin 500 mg": "ex. Amoxicilline 500 mg",
 };

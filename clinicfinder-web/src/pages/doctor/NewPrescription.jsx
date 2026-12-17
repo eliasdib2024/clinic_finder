@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Eye, PenLine, AlertTriangle, ShieldAlert, ArrowLeft, Stethoscope } from 'lucide-react';
 import { Button, Checkbox, Field, Input, Modal, Select, Switch, Textarea, Skeleton } from '../../components/ui';
-import { MedicationCombo } from '../../components/shared/MedicationCombo';
 import { PrescriptionDocument } from '../../components/shared/PrescriptionDocument';
 import { useAsync, useBeforeUnload, useDocumentTitle } from '../../hooks';
 import { getMyPatients, getPatientRecord, getMyDoctorProfile } from '../../services/doctorService';
@@ -102,7 +101,7 @@ export default function NewPrescription() {
     <div className="stack" style={{ '--gap': '20px', maxWidth: 1080 }}>
       <div className="page-head" style={{ marginBottom: 0 }}>
         <div><Button to="/doctor/prescriptions" variant="ghost" size="sm" icon={ArrowLeft} style={{ marginInlineStart: -10, marginBottom: 6 }}>{tx('Prescriptions')}</Button><h1>{tx('New prescription')}</h1><p>{tx(
-          'Medication names autocomplete. Allergy conflicts are flagged before you sign.'
+          'Type any medication name. Allergy conflicts are flagged before you sign.'
         )}</p></div>
       </div>
       {unverified && <div className="banner warning"><ShieldAlert aria-hidden /><div><strong>{tx('Verification required')}</strong>{tx(
@@ -143,7 +142,7 @@ export default function NewPrescription() {
           <div key={r.key} className={`med-row ${conflicts[i].length ? 'conflict' : ''}`}>
             <Field label={tx('Medication {0}', {
               0: i + 1
-            })} error={errors[`m${i}name`]} required id={`med-${r.key}`}><MedicationCombo value={r.name} onChange={(v) => setRow(r.key, { name: v })} /></Field>
+            })} error={errors[`m${i}name`]} required id={`med-${r.key}`}><Input value={r.name} maxLength={150} onChange={(e) => setRow(r.key, { name: e.target.value })} placeholder={tx('e.g. Amoxicillin 500 mg')} autoComplete="off" /></Field>
             <Field label={tx('Dose')} error={errors[`m${i}dose`]} required><Input value={r.dose} onChange={(e) => setRow(r.key, { dose: e.target.value })} placeholder={tx('1 tablet')} /></Field>
             <Field label={tx('Frequency')} error={errors[`m${i}frequency`]} required><Select value={r.frequency} onChange={(e) => setRow(r.key, { frequency: e.target.value })} placeholder={tx('Choose')} options={FREQUENCIES} /></Field>
             <Field label={tx('Duration')} error={errors[`m${i}duration`]} required><Select value={r.duration} onChange={(e) => setRow(r.key, { duration: e.target.value })} placeholder={tx('Choose')} options={DURATIONS} /></Field>
