@@ -1,6 +1,6 @@
 import { getLocale, tx } from '../../lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Sun, Sunset, CalendarX2 } from 'lucide-react';
+import { Sun, Sunset, CalendarX2, CalendarOff } from 'lucide-react';
 import { getAvailability, getSlots } from '../../services/doctorService';
 import { nextDays, parseISODate, formatTime, formatDate } from '../../lib/dates';
 import { BOOKING_WINDOW_DAYS } from '../../lib/schedule';
@@ -9,9 +9,12 @@ import { Skeleton, EmptyState } from '../ui';
 /**
  * 14-day date strip + morning/afternoon slots, from live availability.
  * value: { date, time } · onChange(value) · ignoreAppointmentId when rescheduling
+ * blockedDates: [{ date, note }] – the doctor's days off, shown as "Closed" with their reason
  */
-export function SlotPicker({ doctorId, value, onChange, ignoreAppointmentId, refreshKey }) {
+export function SlotPicker({ doctorId, value, onChange, ignoreAppointmentId, refreshKey, blockedDates = [] }) {
   const days = useMemo(() => nextDays(BOOKING_WINDOW_DAYS), []);
+  const closed = useMemo(() => Object.fromEntries((blockedDates || []).map((b) => (typeof b === 'string' ? [b, ''] : [b.date, b.note || '']))), [blockedDates]);
+  const closedInWindow = days.filter((d) => d in closed);
   const [avail, setAvail] = useState(null);
   const [slots, setSlots] = useState(null);
   const date = value?.date;
@@ -56,21 +59,29 @@ export function SlotPicker({ doctorId, value, onChange, ignoreAppointmentId, ref
         {days.map((d) => {
           const dt = parseISODate(d);
           const count = avail?.[d];
+          const off = d in closed;
           return (
-            <button key={d} type="button" className="date-pill" aria-pressed={date === d} disabled={!avail || !count}
+            <button key={d} type="button" className={`date-pill${off ? ' is-closed' : ''}`} aria-pressed={date === d} disabled={!avail || !count} title={off ? [tx('Closed'), closed[d]].filter(Boolean).join(' — ') : undefined}
               onClick={() => onChange({ date: d, time: null })} aria-label={tx('{0}, {1} free slots', {
               0: formatDate(d),
               1: count || 'no'
             })}>
               <span className="dw">{dt.toLocaleDateString(getLocale(), { weekday: 'short' })}</span>
               <span className="dn">{dt.getDate()}</span>
-              <span className="dc">{!avail ? '·' : count ? tx('{0} free', {
+              <span className="dc">{off ? tx('Closed') : !avail ? '·' : count ? tx('{0} free', {
                 0: count
               }) : tx('Full')}</span>
             </button>
           );
         })}
       </div>
+      {closedInWindow.length > 0 && (
+        <ul className="closed-days inline" aria-label={tx('Closed on')}>
+          {closedInWindow.map((d) => (
+            <li key={d}><CalendarOff size={14} aria-hidden /><span className="strong">{formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}</span><span className="muted">— {closed[d] || tx('Closed')}</span></li>
+          ))}
+        </ul>
+      )}
 
       {noneAtAll ? (
         <EmptyState icon={CalendarX2} title={tx('No open slots in the next 14 days')}>{tx(

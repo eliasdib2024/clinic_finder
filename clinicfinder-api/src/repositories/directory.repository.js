@@ -13,7 +13,7 @@ export function findDoctors({ specialtyId, governorateId, cityId, minFee, maxFee
   if (cityId) and.push(inArea({ id: cityId }));
   else if (governorateId) and.push(inArea({ governorateId }));
   if (minFee !== undefined || maxFee !== undefined) and.push({ fee: { ...(minFee !== undefined && { gte: minFee }), ...(maxFee !== undefined && { lte: maxFee }) } });
-  for (const languageId of languageIds ?? []) and.push({ languages: { some: { languageId } } });   // speaks ALL chosen languages
+  if (languageIds?.length) and.push({ languages: { some: { languageId: { in: languageIds } } } });   // speaks ANY chosen language (one, some or all)
   if (insuranceIds?.length) and.push({ insurances: { some: { insuranceId: { in: insuranceIds } } } }); // accepts ANY chosen insurer
   if (minRating) and.push({ rating: { gte: minRating } });
   if (minExperience) and.push({ experience: { gte: minExperience } });

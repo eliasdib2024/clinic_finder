@@ -21,6 +21,7 @@ import * as mail from './mail.service.js';
 import { generateCode, hashCode, codeMatches, PURPOSE } from '../utils/one-time-code.js';
 import { toUserDto } from '../utils/serializers.js';
 import { logger } from '../loggers/logger.js';
+import * as profileReminder from './profile-reminder.service.js';
 
 const log = logger.child({ module: 'email-verification' });
 const rules = config.emailVerification;
@@ -106,5 +107,6 @@ export async function verifyCode(userId, code) {
     title: 'Email confirmed', body: 'Your email address is confirmed. Thank you!', kind: 'success',
   });
   log.info({ userId: user.id }, 'email verified');
+  await profileReminder.sync(user.id, { create: true });   // doctors: the practice profile comes next
   return { message: 'Your email address is confirmed.', user: toUserDto(await usersRepository.findById(userId)) };
 }

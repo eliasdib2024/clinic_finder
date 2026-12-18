@@ -1575,4 +1575,15 @@ export default {
   "Are you sure you want to sign out? You will need your password to sign in again.": "هل أنت متأكد أنك تريد تسجيل الخروج؟ ستحتاج إلى كلمة المرور لتسجيل الدخول مجددًا.",
   "Stay signed in": "البقاء متصلًا",
   "e.g. Amoxicillin 500 mg": "مثال: أموكسيسيلين 500 ملغ",
+  // Complete your profile
+  "Welcome! Let’s finish your profile": "أهلًا بك! لنكمل ملفك الشخصي",
+  "Complete your profile": "أكمل ملفك الشخصي",
+  "Patients trust complete profiles, and they can only find you once they know where and when you work.": "يثق المرضى بالملفات المكتملة، ولا يمكنهم إيجادك إلا إذا عرفوا أين ومتى تعمل.",
+  "Doctors see these details before your visit, so they can care for you faster.": "يرى الأطباء هذه التفاصيل قبل زيارتك، ليتمكّنوا من رعايتك بشكل أسرع.",
+  "{0} of {1} done": "{0} من {1} مكتملة",
+  "on this page": "في هذه الصفحة",
+  "1 detail done": "عنصر واحد مكتمل",
+  "{0} details done": "{0} عناصر مكتملة",
+  "One detail is still missing from your profile. Add it so patients and doctors have what they need.": "لا تزال معلومة واحدة ناقصة في ملفك. أضفها ليحصل المرضى والأطباء على ما يحتاجونه.",
+  "{0} details are still missing from your profile. Add them so patients and doctors have what they need.": "لا تزال {0} معلومات ناقصة في ملفك. أضفها ليحصل المرضى والأطباء على ما يحتاجونه.",
 };

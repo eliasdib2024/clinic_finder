@@ -1,4 +1,5 @@
 import { tx } from '../../lib/i18n';
+import { afterSignupStep } from '../../routes/guards';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Droplet, ShieldCheck, Plus, X, ArrowRight } from 'lucide-react';
@@ -76,7 +77,7 @@ export default function Welcome() {
       const u = await completeOnboarding(data);
       setUser(u);
       toast.success(tx('You’re all set'), { body: tx('Your health profile is saved. You can book your first appointment now.') });
-      navigate('/patient', { replace: true });
+      navigate(afterSignupStep(u), { replace: true });   // the rest of the profile, if something is missing
     } catch (err) {
       setErrors(err.fields || {});
       toast.error(tx('Not saved'), { body: err.message });

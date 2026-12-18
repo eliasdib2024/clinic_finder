@@ -102,7 +102,7 @@ export function BookingFlow({ doctor, open, onClose, initialSlot, onBooked }) {
       <div key={step} className="enter-x" style={{ paddingTop: 12 }}>
           {step === 0 && (
             <div className="stack">
-              <SlotPicker doctorId={doctor.id} value={slot} onChange={(v) => { if (stepRef.current === 0) { setSlot(v); setErr(''); } }} refreshKey={refreshKey} />
+              <SlotPicker doctorId={doctor.id} blockedDates={doctor.blockedDates} value={slot} onChange={(v) => { if (stepRef.current === 0) { setSlot(v); setErr(''); } }} refreshKey={refreshKey} />
               {err && <p className="field-error" role="alert">{err}</p>}
             </div>
           )}

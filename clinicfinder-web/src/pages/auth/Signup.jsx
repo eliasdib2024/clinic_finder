@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
-import { nextStepFor, needsEmailVerification } from '../../routes/guards';
+import { needsEmailVerification, afterSignupStep } from '../../routes/guards';
 import { GOVERNORATES, citiesOf } from '../../lib/constants';
 import { email as vEmail, lebanesePhone, password as vPassword, confirmPassword, licenseNumber, required, validate } from '../../lib/validators';
 
@@ -57,7 +57,7 @@ export default function Signup() {
         : role === 'doctor' ? tx('An administrator will verify your license shortly.') : tx('One more step: your health profile.');
       toast.success(role === 'doctor' ? tx('Application submitted') : tx('Account created'), { body });
       // Next: confirm the email (API), then patients fill in their health profile; doctors land on their dashboard.
-      navigate(nextStepFor(user), { replace: true });
+      navigate(afterSignupStep(user), { replace: true });
     } catch (err) {
       if (err.fields) {
         setErrors(err.fields);

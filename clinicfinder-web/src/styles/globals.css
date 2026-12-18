@@ -909,3 +909,29 @@ html[lang='ar'] .hero h1 { font-size: clamp(38px, 5.2vw, 64px); }
 .map-ask-btn { appearance: none; border: 0; border-radius: 999px; background: var(--teal-600, #0d9488); color: #fff; font: 600 13px/1 inherit; padding: 9px 14px; cursor: pointer; white-space: nowrap; }
 .map-ask-btn:hover { filter: brightness(1.08); }
 .map-ask-btn:focus-visible { outline: 3px solid var(--teal-200, #99f6e4); outline-offset: 2px; }
+
+/* Doctor's days off with their reason */
+.closed-days ul, ul.closed-days { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.closed-days li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.closed-days svg { color: var(--rose); flex: none; }
+ul.closed-days.inline { margin: -4px 0 0; }
+.date-pill.is-closed .dc { color: var(--rose); }
+
+/* "Complete your profile" checklist */
+.profile-checklist { padding: 18px 20px; margin-bottom: 20px; border-color: var(--teal-200); background: linear-gradient(180deg, var(--teal-50), var(--surface) 70%); }
+.pc-head { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.pc-head h2 { font-size: 17px; margin: 0 0 2px; }
+.pc-head p { margin: 0; }
+.pc-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--teal-600); color: #fff; }
+.pc-icon svg { width: 20px; height: 20px; }
+.pc-progress { display: flex; flex-direction: column; align-items: flex-end; }
+.pc-progress strong { font-size: 20px; color: var(--teal-700); }
+.pc-bar { height: 6px; border-radius: 99px; background: var(--mist); margin: 12px 0; overflow: hidden; }
+.pc-bar span { display: block; height: 100%; background: var(--teal-500); border-radius: inherit; transition: width .4s var(--ease); }
+.pc-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; }
+.pc-items li { display: flex; align-items: center; gap: 6px; }
+.pc-items li svg { width: 16px; height: 16px; color: var(--ink-4); flex: none; }
+.pc-items li.is-here { font-weight: 600; }
+.pc-items li.is-here svg { color: var(--amber); }
+.pc-items li.is-done svg { color: var(--emerald); }
+.pc-items a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }

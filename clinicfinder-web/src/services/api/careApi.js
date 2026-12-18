@@ -6,6 +6,7 @@ import { tx } from '../../lib/i18n';
 import { translated } from './authApi';
 import { publicDoctorId, apiIdOfPublicDoctor, planningFrom } from './bridge';
 import { appGender, appSpecialtyId } from './lookups';
+import { announceProfileChange } from '../../lib/profileCompletion';
 
 // Every API call goes through here: errors come back translated, with field messages under the right inputs
 const api = async (fn) => { try { return await fn(); } catch (err) { throw translated(err); } };
@@ -71,6 +72,7 @@ export const saveMySchedule = ({ schedule, slotLength, autoConfirm, blockedDates
   // "schedule.mon.end" → the form shows it under Monday
   try {
     const { planning, clashes } = await http.put('/doctors/me/schedule', body);
+    announceProfileChange();   // opening hours are part of the profile checklist
     return { planning: planningFrom(planning), clashes };
   } catch (err) {
     if (err.fields) {   // "schedule.mon.breaks.0" → "mon": the Schedule page shows one message per day

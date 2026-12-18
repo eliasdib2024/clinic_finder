@@ -75,7 +75,7 @@ export function RescheduleModal({ appt, open, onClose, onDone }) {
         {!appt.doctor?.autoConfirm && <div className="banner info"><AlertTriangle aria-hidden /><div>{tx(
           'The new time needs the doctor’s confirmation again. Your current slot is released when you confirm.'
         )}</div></div>}
-        <SlotPicker doctorId={appt.doctorId} value={slot} onChange={setSlot} ignoreAppointmentId={appt.id} refreshKey={refreshKey} />
+        <SlotPicker doctorId={appt.doctorId} value={slot} onChange={setSlot} ignoreAppointmentId={appt.id} refreshKey={refreshKey} blockedDates={appt.doctor?.blockedDates} />
       </div>
     </Modal>
   );

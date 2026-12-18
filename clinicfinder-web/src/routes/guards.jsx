@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth, homeFor } from '../context/AuthContext';
 import { PageLoader } from '../components/shared/PageLoader';
+import { completionStep } from '../lib/profileCompletion';
 
 // Order of the sign-up steps a signed-in user must finish before using the app:
 //   1. confirm the email address (/verify-email)   2. patients only: health profile (/welcome)
@@ -10,6 +11,15 @@ export const needsOnboarding = (user) => user?.role === 'patient' && user.patien
 /** Where a signed-in user belongs right now: the next unfinished sign-up step, or their home. */
 export const nextStepFor = (user) =>
   needsEmailVerification(user) ? '/verify-email' : needsOnboarding(user) ? '/welcome' : homeFor(user.role);
+
+/**
+ * Where to go when a sign-up step has just been finished: the next required step, or – once the account is
+ * ready – straight to the page where the first missing profile detail is filled in (instead of the dashboard).
+ */
+export function afterSignupStep(user) {
+  const next = nextStepFor(user);
+  return next === homeFor(user.role) ? completionStep(user) ?? next : next;
+}
 
 /** Only signed-in users with one of `roles`. Others go to /login (remembering where they were) or to their own area. */
 export function RequireAuth({ roles, children }) {

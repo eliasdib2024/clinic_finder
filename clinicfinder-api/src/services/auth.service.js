@@ -5,6 +5,7 @@ import * as usersRepository from '../repositories/users.repository.js';
 import { verifyPassword, fakeVerify } from '../utils/password.js';
 import { signAccessToken } from '../utils/jwt.js';
 import { toUserDto } from '../utils/serializers.js';
+import * as profileReminder from './profile-reminder.service.js';
 
 const WRONG = 'Incorrect email or password.';
 
@@ -18,6 +19,7 @@ export async function login({ email, password, remember }) {
   if (user.status === 'suspended') throw new HttpError(403, `This account is suspended. Please contact ${config.supportEmail}.`);
   if (user.status === 'deactivated') throw new HttpError(403, `This account was deactivated. Contact ${config.supportEmail} to restore it.`);
 
+  await profileReminder.sync(user.id, { create: true });   // "Complete your profile" if something is still missing
   return { token: signAccessToken(user, { remember }), user: toUserDto(user) };
 }
 

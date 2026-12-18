@@ -8,6 +8,7 @@ import { hashPassword } from '../utils/password.js';
 import { toUserDto } from '../utils/serializers.js';
 import { sessionFor } from './auth.service.js';
 import { sendFirstCode } from './email-verification.service.js';
+import * as profileReminder from './profile-reminder.service.js';
 
 // Step 1 of patient sign-up: create the account and sign the patient in
 export async function register({ name, email, phone, password, language }) {
@@ -81,6 +82,7 @@ export async function saveHealthProfile(userId, data) {
   if (before.onboarding === 'pending') {
     await activity.logActivity('{0} completed their health profile', 'user', { 0: user.fullName });
   }
+  await profileReminder.sync(userId, { create: before.onboarding === 'pending' });   // end of sign-up
   return toUserDto(user);
 }
 
@@ -95,5 +97,6 @@ export async function updateHealthProfile(userId, changes) {
     throw validationFailed([{ field: 'insuranceNumber', message: 'Enter your policy or membership number.' }]);
   }
   await save(userId, changes);
+  await profileReminder.sync(userId);   // clears the reminder once nothing is missing
   return toUserDto(await usersRepository.findById(userId));
 }

@@ -15,6 +15,7 @@ import { listMyAppointments } from '../../services/appointmentService';
 import { listDoctorsByVerification } from '../../services/adminService';
 import { getMyDoctorProfile } from '../../services/doctorService';
 import { PageLoader } from '../shared/PageLoader';
+import { ProfileChecklist } from '../shared/ProfileChecklist';
 import { ErrorBoundary } from '../shared/ErrorBoundary';
 
 function SideNav({ role, counts, onNavigate, inDrawer }) {
@@ -48,6 +49,8 @@ function SideNav({ role, counts, onNavigate, inDrawer }) {
     </nav>
   );
 }
+
+const CHECKLIST_PAGES = ['/patient', '/patient/settings', '/doctor', '/doctor/profile', '/doctor/schedule', '/doctor/settings'];
 
 export function DashboardLayout({ role }) {
   const { user } = useAuth();
@@ -120,6 +123,8 @@ export function DashboardLayout({ role }) {
         <main id="main" className="page" tabIndex={-1}>
           {/* CSS entrance keyed by path: always finishes fully visible, even when the user navigates mid-animation. */}
           <div key={location.pathname} className="enter-up">
+            {/* After sign-up: what is still missing, on the dashboard and on the pages where it is filled in */}
+            {CHECKLIST_PAGES.includes(location.pathname) && <ProfileChecklist />}
             <ErrorBoundary resetKey={location.pathname}><Suspense fallback={<PageLoader />}><Outlet /></Suspense></ErrorBoundary>
           </div>
         </main>

@@ -1,6 +1,7 @@
 // serializers.js – turn database rows into the JSON the API returns.
 // Never returns passwordHash, reset codes or verification tokens.
 import { planOf } from '../services/schedule.service.js';
+import { profileCompletionOf } from './profile-completion.js';
 
 const day = (d) => (d ? d.toISOString().slice(0, 10) : null);
 const ref = (row) => (row ? { id: row.id, name: row.name } : null);
@@ -61,7 +62,7 @@ export function toDoctorDto(d) {
 
 export function toUserDto(u) {
   if (!u) return null;
-  return {
+  const dto = {
     id: u.id,
     role: u.role,
     name: u.fullName,
@@ -80,6 +81,9 @@ export function toUserDto(u) {
     ...(u.role === 'patient' && { patient: toPatientDto(u.patient) }),
     ...(u.role === 'doctor' && { doctor: toDoctorDto(u.doctor) }),
   };
+  const completion = profileCompletionOf(dto);
+  if (completion) dto.profileCompletion = completion;   // what is still missing after sign-up (patients and doctors)
+  return dto;
 }
 
 // Admin view of a doctor application

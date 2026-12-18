@@ -1575,4 +1575,15 @@ export default {
   "Are you sure you want to sign out? You will need your password to sign in again.": "Voulez-vous vraiment vous déconnecter ? Vous aurez besoin de votre mot de passe pour vous reconnecter.",
   "Stay signed in": "Rester connecté",
   "e.g. Amoxicillin 500 mg": "ex. Amoxicilline 500 mg",
+  // Complete your profile
+  "Welcome! Let’s finish your profile": "Bienvenue ! Terminons votre profil",
+  "Complete your profile": "Complétez votre profil",
+  "Patients trust complete profiles, and they can only find you once they know where and when you work.": "Les patients font confiance aux profils complets, et ne peuvent vous trouver que s’ils savent où et quand vous consultez.",
+  "Doctors see these details before your visit, so they can care for you faster.": "Les médecins voient ces informations avant votre consultation et peuvent ainsi vous soigner plus vite.",
+  "{0} of {1} done": "{0} sur {1} faits",
+  "on this page": "sur cette page",
+  "1 detail done": "1 élément fait",
+  "{0} details done": "{0} éléments faits",
+  "One detail is still missing from your profile. Add it so patients and doctors have what they need.": "Il manque encore une information à votre profil. Ajoutez-la pour que patients et médecins aient ce qu’il leur faut.",
+  "{0} details are still missing from your profile. Add them so patients and doctors have what they need.": "Il manque encore {0} informations à votre profil. Ajoutez-les pour que patients et médecins aient ce qu’il leur faut.",
 };

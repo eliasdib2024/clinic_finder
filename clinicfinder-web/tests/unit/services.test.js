@@ -75,6 +75,11 @@ describe('search', () => {
     expect(beirut.items.every((d) => d.governorate === 'beirut' && d.fee <= 60)).toBe(true);
     const armenian = await doctors.searchDoctors({ languages: ['hy'], pageSize: 100 });
     expect(armenian.items.every((d) => d.languages.includes('hy'))).toBe(true);
+    // Several languages = speaks AT LEAST ONE of them (not all of them)
+    const several = await doctors.searchDoctors({ languages: ['ar', 'hy', 'en'], pageSize: 100 });
+    expect(several.items.every((d) => ['ar', 'hy', 'en'].some((l) => d.languages.includes(l)))).toBe(true);
+    expect(several.items.some((d) => !d.languages.includes('hy'))).toBe(true);   // Arabic/English speakers who don't speak Armenian
+    expect(several.total).toBeGreaterThan(armenian.total);
     const mine = await doctors.searchDoctors({ myInsurance: true, pageSize: 100 });
     expect(mine.items.every((d) => d.insurances.includes('axa-me'))).toBe(true);
     const cheap = await doctors.searchDoctors({ sort: 'fee-asc', pageSize: 100 });

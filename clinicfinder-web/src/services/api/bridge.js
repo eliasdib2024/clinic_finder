@@ -63,6 +63,7 @@ function upsertMockUser(db, apiUser) {
     gender: appGender(apiUser.gender),
     status: apiUser.status,
     emailVerified: apiUser.emailVerified,   // false → the guards send the user to /verify-email
+    profileCompletion: apiUser.profileCompletion ?? null,   // what is still missing after sign-up (decided by the API)
     settings: { ...(user.settings || {}), language: apiUser.language, notifications: { ...apiUser.notifications } },
   });
   if (apiUser.role === 'patient') user.patient = patientFrom(apiUser.patient);

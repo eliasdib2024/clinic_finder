@@ -117,7 +117,7 @@ paths:
         - { name: cityId, in: query, schema: { type: integer, minimum: 1 }, description: "For a clinic doctor, the clinic's city" }
         - { name: minFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
         - { name: maxFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
-        - { name: languageIds, in: query, schema: { type: string, examples: ["1,4"] }, description: Comma-separated – the doctor speaks ALL of them }
+        - { name: languageIds, in: query, schema: { type: string, examples: ["1,4"] }, description: Comma-separated – the doctor speaks AT LEAST ONE of them }
         - { name: insuranceIds, in: query, schema: { type: string, examples: ["1,5"] }, description: Comma-separated – the doctor accepts ANY of them }
         - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 5 } }
         - { name: minExperience, in: query, schema: { type: integer, minimum: 0, maximum: 60 } }

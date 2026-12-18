@@ -13,6 +13,7 @@ import { ACTIVE_STATUSES } from '../utils/slots.js';
 import { toDbDate } from '../utils/time.js';
 import { sessionFor } from './auth.service.js';
 import { sendFirstCode } from './email-verification.service.js';
+import * as profileReminder from './profile-reminder.service.js';
 
 const DEFAULT_FEE = 50; // USD – the doctor changes it in the practice profile
 
@@ -150,6 +151,7 @@ export async function updateMe(userId, changes) {
   await doctorsRepository.updateProfile(doctor.id, data, {
     languageIds: changes.languageIds, insuranceIds: changes.insuranceIds, education: changes.education,
   });
+  await profileReminder.sync(userId);
   return toUserDto(await usersRepository.findById(userId));
 }
 
@@ -199,5 +201,6 @@ export async function saveMySchedule(userId, plan) {
     where: { doctorId: doctor.id, date: { in: plan.blockedDates.map((b) => toDbDate(b.date)) }, status: { name: { in: ACTIVE_STATUSES } } },
   }) : 0;
   await activity.logActivity('{0} updated their availability', 'user', { 0: (await usersRepository.findById(userId)).fullName });
+  await profileReminder.sync(userId);
   return { planning: await getMySchedule(userId), clashes };
 }

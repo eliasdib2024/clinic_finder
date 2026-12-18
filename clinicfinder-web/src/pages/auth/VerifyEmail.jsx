@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
 import { verifyEmail, resendVerification } from '../../services/authService';
-import { nextStepFor } from '../../routes/guards';
+import { nextStepFor, afterSignupStep } from '../../routes/guards';
 
 /**
  * Confirm the email address with the 6-digit code emailed at sign-up.
@@ -34,7 +34,7 @@ export default function VerifyEmail() {
   const done = (u) => {
     setUser(u);
     toast.success(tx('Email confirmed'), { body: tx('Thank you! Your account is ready.') });
-    navigate(nextStepFor(u), { replace: true });
+    navigate(afterSignupStep(u), { replace: true });   // doctors: straight to the practice profile
   };
 
   const submit = async (e) => {

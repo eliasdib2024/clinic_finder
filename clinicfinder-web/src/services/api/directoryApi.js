@@ -24,7 +24,7 @@ export async function searchDirectory(f = {}, { origin, withinKm } = {}) {
   if (f.specialty) { params.specialtyId = await specialtyIdFor(f.specialty); if (!params.specialtyId) return NONE; }
   if (f.city) { params.cityId = await cityIdFor(f.governorate, f.city); if (!params.cityId) return NONE; }
   else if (f.governorate) { params.governorateId = await governorateIdFor(f.governorate); if (!params.governorateId) return NONE; }
-  if (f.languages?.length) { params.languageIds = await languageIdsFor(f.languages); if (params.languageIds.length !== f.languages.length) return NONE; }
+  if (f.languages?.length) { params.languageIds = await languageIdsFor(f.languages); if (!params.languageIds.length) return NONE; }   // any of them
   if (f.insurances?.length) params.insuranceIds = await insuranceIdsFor(f.insurances);
   if (f.minFee !== undefined && f.minFee !== '') params.minFee = Number(f.minFee);
   if (f.maxFee !== undefined && f.maxFee !== '') params.maxFee = Number(f.maxFee);

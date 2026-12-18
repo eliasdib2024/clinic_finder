@@ -4,6 +4,7 @@
 import { http, setApiToken } from '../http';
 import { mirrorUser, closeMockSession } from './bridge';
 import { translated } from './authApi';
+import { announceProfileChange } from '../../lib/profileCompletion';
 import {
   genderIdFor, cityIdFor, bloodTypeIdFor, insuranceIdFor, clinicIdFor, languageIdsFor, insuranceIdsFor,
 } from './lookups';
@@ -20,7 +21,10 @@ const collapseListErrors = (err) => {
 };
 
 async function send(request) {
-  try { return await mirrorUser(await request()); } catch (err) { throw collapseListErrors(translated(err)); }
+  let user;
+  try { user = await mirrorUser(await request()); } catch (err) { throw collapseListErrors(translated(err)); }
+  announceProfileChange();   // the "Complete your profile" checklist refreshes
+  return user;
 }
 
 /** Settings → Profile (every role): name, email, phone, gender. A new email must be confirmed again. */

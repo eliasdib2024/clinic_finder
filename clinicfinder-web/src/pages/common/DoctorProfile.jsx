@@ -1,7 +1,7 @@
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, MapPin, Phone, Star, GraduationCap, Languages, ShieldCheck, ShieldX, ShieldQuestion, Building2, Video, CalendarCheck, Clock, LogIn, Share2 } from 'lucide-react';
+import { ArrowLeft, MapPin, Phone, Star, GraduationCap, Languages, ShieldCheck, ShieldX, ShieldQuestion, Building2, Video, CalendarCheck, Clock, LogIn, Share2, CalendarOff } from 'lucide-react';
 import { Avatar, Badge, Button, VerificationBadge, Skeleton, ErrorState } from '../../components/ui';
 import { SlotPicker } from '../../components/shared/SlotPicker';
 import { BookingFlow } from '../../components/shared/BookingFlow';
@@ -13,7 +13,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { WEEKDAYS, CLINIC_TYPES } from '../../lib/constants';
-import { weekdayKey, todayISO, formatTime } from '../../lib/dates';
+import { weekdayKey, todayISO, formatTime, formatDate } from '../../lib/dates';
 import { currency } from '../../lib/format';
 import { formatLebanesePhone } from '../../lib/validators';
 
@@ -155,7 +155,16 @@ export default function DoctorProfile({ base = 'patient' }) {
                 <div className="stack" style={{ '--gap': '10px' }}>
                   <h2 style={{ fontSize: 17 }} className="row" ><Clock size={17} className="muted" aria-hidden style={{ marginInlineEnd: 8 }} />{tx('Opening hours')}</h2>
                   <Hours schedule={d.schedule} />
-                  {d.blockedDates?.length > 0 && <p className="tiny muted">{tx('Closed on')}{' '}{d.blockedDates.map((b) => b.date).join(', ')}.</p>}
+                  {d.blockedDates?.length > 0 && (
+                    <div className="closed-days">
+                      <div className="tiny strong">{tx('Closed on')}</div>
+                      <ul>
+                        {d.blockedDates.filter((b) => b.date >= todayISO()).map((b) => (
+                          <li key={b.date}><CalendarOff size={14} aria-hidden /><span className="strong">{formatDate(b.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>{b.note && <span className="muted">— {b.note}</span>}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
@@ -174,7 +183,7 @@ export default function DoctorProfile({ base = 'patient' }) {
                   <div className="banner warning"><ShieldQuestion aria-hidden /><div>{tx('This profile is awaiting verification and can’t take bookings yet.')}</div></div>
                 ) : (
                   <>
-                    <SlotPicker doctorId={d.id} value={slot} onChange={setSlot} refreshKey={refreshKey} />
+                    <SlotPicker doctorId={d.id} value={slot} onChange={setSlot} refreshKey={refreshKey} blockedDates={d.blockedDates} />
                     <div className="row small muted wrap" style={{ '--gap': '14px' }}>
                       <span className="row" style={{ '--gap': '6px' }}><Building2 size={15} aria-hidden />{tx('In person')}</span>
                       {d.videoConsult && <span className="row" style={{ '--gap': '6px' }}><Video size={15} aria-hidden />{tx('Video')}</span>}

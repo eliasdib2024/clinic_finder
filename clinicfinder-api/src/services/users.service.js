@@ -10,6 +10,7 @@ import { signAccessToken } from '../utils/jwt.js';
 import * as lookupsRepository from '../repositories/lookups.repository.js';
 import { sendCodeToNewEmail } from './email-verification.service.js';
 import { logger } from '../loggers/logger.js';
+import * as profileReminder from './profile-reminder.service.js';
 
 const log = logger.child({ module: 'users' });
 
@@ -96,6 +97,7 @@ export async function updateMe(userId, { name, email, phone, genderId, language,
     await activity.logActivity('{0} changed their email address', 'user', { 0: updated.fullName });
     log.info({ userId }, 'email changed, verification code sent to the new address');
   }
+  await profileReminder.sync(userId);
   return toUserDto(updated);
 }
 

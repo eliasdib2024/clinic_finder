@@ -78,7 +78,7 @@ function localSearch(filters, { only, distances }) {
     if (filters.city) items = items.filter((d) => d.city === filters.city);
     if (filters.minFee !== undefined && filters.minFee !== '') items = items.filter((d) => d.fee >= Number(filters.minFee));
     if (filters.maxFee !== undefined && filters.maxFee !== '') items = items.filter((d) => d.fee <= Number(filters.maxFee));
-    if (filters.languages?.length) items = items.filter((d) => filters.languages.every((l) => d.languages.includes(l)));
+    if (filters.languages?.length) items = items.filter((d) => filters.languages.some((l) => d.languages.includes(l)));   // speaks at least one
     if (filters.insurances?.length) items = items.filter((d) => filters.insurances.some((i) => d.insurances.includes(i)));
     if (filters.myInsurance && myIns) items = items.filter((d) => d.insurances.includes(myIns));
     if (filters.minRating) items = items.filter((d) => d.rating >= Number(filters.minRating));
