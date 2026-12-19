@@ -6,6 +6,7 @@ import { prisma } from '../src/config/prisma.js';
 import { config } from '../src/config/env.js';
 import { hashPassword } from '../src/utils/password.js';
 import { GOVERNORATES, CLINIC_TYPES } from './data/places.js';
+import { MEDICATIONS, FREQUENCIES } from './data/medications.js';
 
 const SPECIALTIES = [
   ['General Practice', 'Stethoscope'], ['Cardiology', 'HeartPulse'], ['Dermatology', 'Sparkles'],
@@ -19,7 +20,6 @@ const LANGUAGES = ['Arabic', 'English', 'French', 'Armenian'];
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const GENDERS = ['Female', 'Male'];
 const APPOINTMENT_STATUSES = ['pending', 'confirmed', 'declined', 'cancelled', 'completed', 'no_show'];
-const FREQUENCIES = ['Once daily', 'Twice daily', 'Three times daily', 'Four times daily', 'Every 8 hours', 'Every 12 hours', 'At bedtime', 'As needed', 'Once weekly'];
 
 // upsert every name of a simple lookup table
 const upsertNames = (model, field, names) =>
@@ -36,7 +36,23 @@ async function seedLookups() {
   await upsertNames(prisma.clinicType, 'desc', CLINIC_TYPES);
   await upsertNames(prisma.appointmentStatus, 'name', APPOINTMENT_STATUSES);
   await upsertNames(prisma.frequency, 'desc', FREQUENCIES);
+  // Medicines with their allergen group. An existing row keeps what an admin set (update: {}).
+  for (const [name, allergenGroup] of MEDICATIONS) {
+    await prisma.medication.upsert({ where: { name }, update: {}, create: { name, allergenGroup } });
+  }
 
+  // Places are seeded only on a new database. After that, admins manage them (Admin → Places), and running
+  // the seed again must not bring back a governorate or city an admin deleted.
+  if (await prisma.governorate.count()) {
+    // only fill in town centres that are still missing (databases created before cities had coordinates)
+    for (const [governorate, cities] of Object.entries(GOVERNORATES)) {
+      for (const [name, latitude, longitude] of cities) {
+        await prisma.city.updateMany({ where: { name, latitude: null, governorate: { name: governorate } }, data: { latitude, longitude } });
+      }
+    }
+    console.log('  places: kept as they are (managed in Admin → Places)');
+    return;
+  }
   for (const [governorate, cities] of Object.entries(GOVERNORATES)) {
     const g = await prisma.governorate.upsert({ where: { name: governorate }, update: {}, create: { name: governorate } });
     for (const [name, latitude, longitude] of cities) {

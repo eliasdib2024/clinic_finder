@@ -19,6 +19,8 @@ export const createPrescriptionBody = z.object({
   medications: z.array(medication).min(1, 'Add at least one medication.').max(20, 'At most 20 medications.'),
   notes: z.string().trim().max(2000).optional().default(''),
   followUp: z.object({ date: isoDate, note: z.string().trim().max(300).optional().default('') }).strict().nullish(),
+  // true when the doctor ticked "I reviewed the allergy warning and want to prescribe anyway"
+  acknowledgeAllergies: z.boolean().optional().default(false),
 }).strict();
 
 export const listPrescriptionsQuery = z.object({ q: z.string().trim().max(100).optional().default('') }).strict();

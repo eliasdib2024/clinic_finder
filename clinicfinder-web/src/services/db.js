@@ -2,7 +2,7 @@ import { tx } from '../lib/i18n';
 // Mock data store backed by localStorage (key: clinicfinder_db_v1).
 // Simulates network latency and returns failures through ApiError so the UI
 // exercises the same loading / error paths it will use with the real API.
-import { buildSeed, DB_VERSION, DEMO_DATA } from './seed';
+import { buildSeed, DB_VERSION, DEMO_DATA, defaultPrescriptionLists } from './seed';
 
 export const DB_KEY = 'clinicfinder_db_v1';
 export const TOKEN_KEY = 'clinicfinder_token';
@@ -30,7 +30,11 @@ export function getDb() {
     try {
       cache = JSON.parse(raw);
       // Older shapes, and a store built with the other demo setting, are re-seeded
-      if (cache?.version === DB_VERSION && !!cache.demo === DEMO_DATA) return cache;
+      if (cache?.version === DB_VERSION && !!cache.demo === DEMO_DATA) {
+        // Stores saved before the prescription lists existed get them added (nothing else changes)
+        if (!cache.catalog.medications) Object.assign(cache.catalog, defaultPrescriptionLists());
+        return cache;
+      }
     } catch { /* fall through to reseed */ }
   }
   cache = buildSeed();

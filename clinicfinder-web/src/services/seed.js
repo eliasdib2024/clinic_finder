@@ -3,7 +3,7 @@
 //   clinics come from the API.
 // • buildDemoSeed() — fictional doctors, patients, bookings… Only used when VITE_DEMO_DATA=true
 //   (the unit and e2e tests turn it on). Every person and phone number in it is fictional.
-import { DEFAULT_INSURERS, DEFAULT_LANGUAGES, DEFAULT_SPECIALTIES, GOVERNORATES } from '../lib/constants';
+import { DEFAULT_INSURERS, DEFAULT_LANGUAGES, DEFAULT_SPECIALTIES, GOVERNORATES, MEDICATIONS, FREQUENCIES } from '../lib/constants';
 import { addDays, todayISO, timeToMinutes } from '../lib/dates';
 import { daySlots, defaultSchedule } from '../lib/schedule';
 import { weekdayKey } from '../lib/dates';
@@ -155,13 +155,19 @@ export const DEMO_DATA = import.meta.env?.VITE_DEMO_DATA === 'true';
 
 const ago = (days, h = 10) => { const d = new Date(); d.setDate(d.getDate() - days); d.setHours(h, 0, 0, 0); return d.toISOString(); };
 
+/** Demo mode only: the medicines and frequencies of the prescription form (with the API they come from the database) */
+export const defaultPrescriptionLists = () => ({
+  medications: MEDICATIONS.map((m, i) => ({ id: `med${i + 1}`, name: m.name, group: m.group })),
+  frequencies: [...FREQUENCIES],
+});
+
 /** Empty store: reference data only, no people and no records. */
 export function buildBaseSeed() {
   const db = {
     version: DB_VERSION, demo: false,
     users: [], doctors: [], clinics: [], appointments: [], prescriptions: [], notifications: [], activity: [],
     sessions: {}, resetCodes: {},
-    catalog: { specialties: DEFAULT_SPECIALTIES.map((x) => ({ ...x })), insurers: DEFAULT_INSURERS.map((x) => ({ ...x })), languages: DEFAULT_LANGUAGES.map((x) => ({ ...x })) },
+    catalog: { specialties: DEFAULT_SPECIALTIES.map((x) => ({ ...x })), insurers: DEFAULT_INSURERS.map((x) => ({ ...x })), languages: DEFAULT_LANGUAGES.map((x) => ({ ...x })), ...defaultPrescriptionLists() },
   };
   // No clinics here: with the API they are loaded from the database (real places, see catalogService)
   db.seededAt = new Date().toISOString();

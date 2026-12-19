@@ -7,7 +7,6 @@ import { useAsync, useDocumentTitle, useUnsavedGuard } from '../../hooks';
 import { getMyDoctorProfile, updateMyDoctorProfile, resubmitVerification } from '../../services/doctorService';
 import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
-import { GOVERNORATES, citiesOf } from '../../lib/constants';
 import { fee as vFee, lebanesePhone } from '../../lib/validators';
 import { timeAgo } from '../../lib/dates';
 import { getCurrentPosition, inLebanon } from '../../lib/geo';
@@ -43,6 +42,7 @@ const pick = (d) => ({
 });
 
 export default function PracticeProfile() {
+  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Practice profile'));
   const navigate = useNavigate();
   const toast = useToast();

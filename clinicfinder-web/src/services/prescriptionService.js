@@ -2,7 +2,7 @@ import { tx, dateToken } from '../lib/i18n';
 // Digital prescriptions with RX-XXXX-NN verification codes.
 import { ApiError, request, requireUser, newId, notify } from './db';
 import { prescriptionView } from './serializers';
-import { rxCode, RX_RE } from '../lib/format';
+import { rxCode, RX_RE, prescriptionFileName } from '../lib/format';
 import { todayISO, diffDays } from '../lib/dates';
 import { isApiConfigured } from './http';
 import * as careApi from './api/careApi';
@@ -21,6 +21,23 @@ export function listMyPrescriptions({ q = '' } = {}) {
     const s = q.trim().toLowerCase();
     if (s) out = out.filter((p) => [p.code, p.doctor?.name, p.patient?.name, p.diagnosis, ...p.medications.map((m) => m.name)].some((x) => x?.toLowerCase().includes(s)));
     return out.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  });
+}
+
+/**
+ * Doctor only: emails the prescription to the patient as a PDF attachment.
+ * Demo mode has no mail server: nothing is sent, the patient only gets an in-app notification.
+ */
+export function emailPrescription(id) {
+  if (isApiConfigured()) return careApi.emailPrescription(id);
+  return request((db) => {
+    const user = requireUser(db, ['doctor']);
+    const p = db.prescriptions.find((x) => x.id === id);
+    const d = p && db.doctors.find((x) => x.id === p.doctorId);
+    if (!p || d?.userId !== user.id) throw new ApiError(tx('Prescription not found.'), 404);
+    const patient = db.users.find((u) => u.id === p.patientId);
+    notify(db, patient.id, { title: 'Prescription sent by email', body: '{0} emailed you prescription {1}.', vars: { 0: user.name, 1: p.code }, link: `/patient/prescriptions/${p.id}` });
+    return { sentTo: patient.email, fileName: `${prescriptionFileName(prescriptionView(db, p))}.pdf`, code: p.code, demo: true };
   });
 }
 
@@ -67,11 +84,11 @@ export function verifyPrescription(code) {
  * { patientId, appointmentId?, diagnosis, medications[], notes, followUp?: { date, note } }
  * The diagnosis is required; a follow-up is optional and must be a future date within a year.
  */
-export function createPrescription({ patientId, appointmentId = null, diagnosis = '', medications = [], notes = '', followUp = null }) {
+export function createPrescription({ patientId, appointmentId = null, diagnosis = '', medications = [], notes = '', followUp = null, acknowledgeAllergies = false }) {
   if (isApiConfigured()) {
     const errors = prescriptionErrors({ patientId, diagnosis, medications, followUp });
     if (errors) return Promise.reject(errors);
-    return careApi.createPrescription({ patientId, appointmentId, diagnosis, medications, notes, followUp });
+    return careApi.createPrescription({ patientId, appointmentId, diagnosis, medications, notes, followUp, acknowledgeAllergies });
   }
   return request((db) => {
     const user = requireUser(db, ['doctor']);
@@ -86,10 +103,10 @@ export function createPrescription({ patientId, appointmentId = null, diagnosis 
     if (!meds.length) throw new ApiError(tx('Add at least one medication.'), 422, { medications: tx('Add at least one medication.') });
     const rowErrors = {};
     meds.forEach((m, i) => {
-      if (!m.name) rowErrors[`medications.${i}.name`] = tx('Medication is required.');
-      if (!m.dose) rowErrors[`medications.${i}.dose`] = tx('Dose is required.');
-      if (!m.frequency) rowErrors[`medications.${i}.frequency`] = tx('Frequency is required.');
-      if (!m.duration) rowErrors[`medications.${i}.duration`] = tx('Duration is required.');
+      if (!m.name) rowErrors[`m${i}name`] = tx('Medication is required.');
+      if (!m.dose) rowErrors[`m${i}dose`] = tx('Dose is required.');
+      if (!m.frequency) rowErrors[`m${i}frequency`] = tx('Frequency is required.');
+      if (!m.duration) rowErrors[`m${i}duration`] = tx('Duration is required.');
     });
     if (Object.keys(rowErrors).length) throw new ApiError(tx('Complete every medication row.'), 422, rowErrors);
 
@@ -148,10 +165,10 @@ function prescriptionErrors({ patientId, diagnosis, medications, followUp }) {
   if (!meds.length) return new ApiError(tx('Add at least one medication.'), 422, { medications: tx('Add at least one medication.') });
   const rowErrors = {};
   meds.forEach((m, i) => {
-    if (!m.name) rowErrors[`medications.${i}.name`] = tx('Medication is required.');
-    if (!m.dose) rowErrors[`medications.${i}.dose`] = tx('Dose is required.');
-    if (!m.frequency) rowErrors[`medications.${i}.frequency`] = tx('Frequency is required.');
-    if (!m.duration) rowErrors[`medications.${i}.duration`] = tx('Duration is required.');
+    if (!m.name) rowErrors[`m${i}name`] = tx('Medication is required.');
+    if (!m.dose) rowErrors[`m${i}dose`] = tx('Dose is required.');
+    if (!m.frequency) rowErrors[`m${i}frequency`] = tx('Frequency is required.');
+    if (!m.duration) rowErrors[`m${i}duration`] = tx('Duration is required.');
   });
   if (Object.keys(rowErrors).length) return new ApiError(tx('Complete every medication row.'), 422, rowErrors);
   const dx = String(diagnosis || '').trim();

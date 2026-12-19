@@ -269,13 +269,15 @@ returns one public profile, with the doctor's week, the times already booked and
 | Doctor's week | `GET/PUT /doctors/me/schedule` (working hours, breaks, slot length, auto-confirm, days off) |
 | Free slots (public) | `GET /directory/doctors/:id/slots?date=`, `GET /directory/doctors/:id/availability?days=` |
 | Appointments | `GET/POST /appointments`, `GET /appointments/:id`, `PATCH /appointments/:id/reschedule`, `POST /appointments/:id/cancel`, `PATCH /appointments/:id/status` |
-| Prescriptions | `GET/POST /prescriptions`, `GET /prescriptions/:id`, public `GET /prescriptions/verify/:code` |
+| Prescriptions | `GET/POST /prescriptions`, `GET /prescriptions/:id`, `POST /prescriptions/:id/email` (doctor: email it to the patient as a PDF), public `GET /prescriptions/verify/:code` |
 | Doctor's patients | `GET /doctors/me/patients`, `GET /doctors/me/patients/:id` |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` |
-| Admin | `GET /admin/stats`, `GET/POST /admin/clinics`, `PUT/DELETE /admin/clinics/:id`, `GET /admin/catalog`, `POST /admin/catalog/:kind`, `PUT/DELETE /admin/catalog/:kind/:id` |
+| Admin | `GET /admin/patients/:id` (a patient's profile), `GET /admin/places`, `POST/PUT/DELETE /admin/governorates…`, `POST /admin/governorates/:id/cities`, `PUT/DELETE /admin/cities/:id`, `GET /admin/stats`, `GET/POST /admin/clinics`, `PUT/DELETE /admin/clinics/:id`, `GET /admin/catalog`, `POST /admin/catalog/:kind`, `PUT/DELETE /admin/catalog/:kind/:id` |
 
 Booking rules are checked on the server (`src/utils/slots.js`, the same engine as the website's slot picker):
 14-day window, working hours and breaks, days off, at least 15 minutes ahead, no overlap for the doctor or the patient.
+Governorates and cities are seeded once, on a new database; after that admins manage them (Admin → Places) and `npm run db:seed` leaves them as they are. A city used by a doctor, clinic or patient cannot be deleted.
+Emailed prescriptions are PDFs built on the server with PDFKit (`src/pdf/prescription-pdf.js`), using the DejaVu Sans fonts in `assets/fonts` so French accents and Arabic names print correctly. They go through the same mail settings as the other emails (`MAIL_TRANSPORT`, `SMTP_*`); with `MAIL_TRANSPORT=console` the PDF is saved in the temp folder instead and its path is printed.
 A booking takes a PostgreSQL advisory lock per doctor and per patient, so two people can never take the same slot.
 "Today" and "now" are Lebanon's (Asia/Beirut), whatever time zone the server runs in.
 Suspending an account (admin) or deleting it (admin, or the user from Settings) cancels its future visits and notifies the other side.

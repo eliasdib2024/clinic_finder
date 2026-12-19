@@ -25,10 +25,24 @@ export const clinicBody = z.object({
   location: lebanonPoint.nullable().optional(),
 }).strict();
 
-export const catalogKindParams = z.object({ kind: z.enum(['specialties', 'insurances', 'languages'], { error: 'Unknown catalog.' }) });
+export const catalogKindParams = z.object({ kind: z.enum(['specialties', 'insurances', 'languages', 'medications'], { error: 'Unknown catalog.' }) });
 export const catalogItemParams = catalogKindParams.extend({ id });
 
 export const catalogItemBody = z.object({
-  name: z.string({ error: 'Enter a name (2+ characters).' }).trim().min(2, 'Enter a name (2+ characters).').max(100),
+  name: z.string({ error: 'Enter a name (2+ characters).' }).trim().min(2, 'Enter a name (2+ characters).').max(150),
   icon: z.string().trim().max(50).optional(),
+  // medications only: the allergen group used by the allergy check, e.g. "penicillin" (empty = none)
+  allergenGroup: z.string().trim().max(100).optional().transform((v) => (v === undefined ? undefined : v || null)),
+}).strict();
+
+// ---- Admin → Places
+export const governorateBody = z.object({
+  name: z.string({ error: 'Enter a name (2+ characters).' }).trim().min(2, 'Enter a name (2+ characters).').max(50, 'Keep it under 50 characters.'),
+}).strict();
+
+export const cityBody = z.object({
+  name: z.string({ error: 'Enter a name (2+ characters).' }).trim().min(2, 'Enter a name (2+ characters).').max(100, 'Keep it under 100 characters.'),
+  // the town centre: where distance searches start when a patient picks this city
+  location: lebanonPoint,
+  governorateId: id.optional(),   // PUT only: move the city to another governorate
 }).strict();

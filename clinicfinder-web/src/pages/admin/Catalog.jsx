@@ -1,6 +1,6 @@
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
-import { Library, Plus, Pencil, Trash2, Check, X, Stethoscope, ShieldCheck, Languages } from 'lucide-react';
+import { Library, Plus, Pencil, Trash2, Check, X, Stethoscope, ShieldCheck, Languages, Pill } from 'lucide-react';
 import { Button, ConfirmDialog, ErrorState, Input, Select, SkeletonRows, Tabs, Badge } from '../../components/ui';
 import { SpecialtyIcon, SPECIALTY_ICONS } from '../../components/shared/SpecialtyIcon';
 import { useAsync, useDocumentTitle } from '../../hooks';
@@ -13,7 +13,9 @@ const META = {
   specialties: { label: 'Specialties', addTitle: 'Add a specialty', addButton: 'Add specialty', newName: 'New specialty name', icon: Stethoscope, usage: (n) => tx(n === 1 ? '{0} doctor' : '{0} doctors', { 0: n }), hint: 'Used in search filters, doctor sign-up and profiles. A specialty in use can’t be deleted.' },
   insurers: { label: 'Insurance providers', addTitle: 'Add an insurer', addButton: 'Add insurer', newName: 'New insurer name', icon: ShieldCheck, usage: (n) => tx(n === 1 ? '{0} profile' : '{0} profiles', { 0: n }), hint: 'Used by the “only my insurance” filter, doctor profiles and patient settings. Deleting removes it from those profiles.' },
   languages: { label: 'Languages', addTitle: 'Add a language', addButton: 'Add language', newName: 'New language name', icon: Languages, usage: (n) => tx(n === 1 ? '{0} doctor' : '{0} doctors', { 0: n }), hint: 'Languages doctors can list and patients can filter by.' },
+  medications: { label: 'Medications', addTitle: 'Add a medication', addButton: 'Add medication', newName: 'New medication name', icon: Pill, usage: (n) => tx(n === 1 ? 'In {0} prescription' : 'In {0} prescriptions', { 0: n }), hint: 'Known medicines and their allergen group. Doctors can still type any medicine; the allergen group is what warns them about a patient’s allergies (e.g. “penicillin” for Amoxicillin). Deleting keeps the name on existing prescriptions.' },
 };
+const PLACEHOLDER = { specialties: 'e.g. Rheumatology', insurers: 'e.g. Medgulf', languages: 'e.g. Spanish', medications: 'e.g. Cefixime 400 mg' };
 const ICON_OPTIONS = Object.keys(SPECIALTY_ICONS).map((k) => ({ value: k, label: k.replace(/([a-z])([A-Z0-9])/g, '$1 $2') }));
 
 export default function AdminCatalog() {
@@ -22,19 +24,27 @@ export default function AdminCatalog() {
   const { reload: reloadCatalog } = useCatalog();
   const [tab, setTab] = useState('specialties');
   const { data, loading, error, reload } = useAsync(() => getCatalogWithUsage(), []);
-  const [adding, setAdding] = useState({ name: '', icon: 'Stethoscope' });
+  const [adding, setAdding] = useState({ name: '', icon: 'Stethoscope', allergenGroup: '' });
   const [addErr, setAddErr] = useState('');
   const [edit, setEdit] = useState(null); // { id, name, icon }
   const [editErr, setEditErr] = useState('');
   const [del, setDel] = useState(null);
   const meta = META[tab];
+  // Allergen groups already used, offered as suggestions
+  const groups = [...new Set((data?.medications || []).map((m) => m.allergenGroup).filter(Boolean))].sort();
+  const groupInput = (value, onChange, extra = {}) => (
+    <>
+      <Input value={value || ''} onChange={onChange} list="allergen-groups" placeholder={tx('Allergen group, e.g. penicillin')} aria-label={tx('Allergen group')} {...extra} />
+      <datalist id="allergen-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+    </>
+  );
   const refresh = async () => { await reload(); await reloadCatalog().catch(() => {}); };
 
   const add = async (e) => {
     e.preventDefault();
     try { const item = await addCatalogItem(tab, adding); toast.success(tx('{0} added', {
       0: item.name
-    }), { body: tx('It now appears in every related filter and form.') }); setAdding({ name: '', icon: 'Stethoscope' }); setAddErr(''); refresh(); }
+    }), { body: tx('It now appears in every related filter and form.') }); setAdding({ name: '', icon: 'Stethoscope', allergenGroup: '' }); setAddErr(''); refresh(); }
     catch (err) { setAddErr(err.fields?.name || err.message); }
   };
   const saveEdit = async () => {
@@ -58,6 +68,7 @@ export default function AdminCatalog() {
                       <div className="row wrap" style={{ '--gap': '8px' }}>
                         <div className="grow" style={{ minWidth: 160 }}><Input value={edit.name} onChange={(e) => { setEdit((x) => ({ ...x, name: e.target.value })); setEditErr(''); }} aria-label={tx('Name')} autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEdit(null); }} aria-invalid={editErr ? 'true' : undefined} /></div>
                         {tab === 'specialties' && <Select aria-label={tx('Icon')} value={edit.icon} onChange={(e) => setEdit((x) => ({ ...x, icon: e.target.value }))} options={ICON_OPTIONS} style={{ width: 170 }} />}
+                        {tab === 'medications' && <div style={{ width: 190 }}>{groupInput(edit.allergenGroup, (e) => setEdit((x) => ({ ...x, allergenGroup: e.target.value })))}</div>}
                         <Button size="sm" icon={Check} onClick={saveEdit} aria-label={tx('Save')} />
                         <Button size="sm" variant="ghost" icon={X} onClick={() => { setEdit(null); setEditErr(''); }} aria-label={tx('Cancel')} />
                       </div>
@@ -65,9 +76,10 @@ export default function AdminCatalog() {
                     </div>
                   ) : (
                     <>
-                      <div className="grow"><div className="strong">{tx(item.name)}</div><div className="tiny muted">{meta.usage(item.usage)}</div></div>
+                      <div className="grow"><div className="strong">{tab === 'medications' ? item.name : tx(item.name)}</div><div className="tiny muted">{meta.usage(item.usage)}</div></div>
+                      {tab === 'medications' && (item.allergenGroup ? <Badge tone="amber">{item.allergenGroup}</Badge> : <span className="tiny muted">{tx('No allergen group')}</span>)}
                       {item.usage > 0 && <Badge tone="teal">{tx('In use')}</Badge>}
-                      <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEdit({ id: item.id, name: item.name, icon: item.icon })} aria-label={tx('Rename {0}', {
+                      <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEdit({ id: item.id, name: item.name, icon: item.icon, allergenGroup: item.allergenGroup || '' })} aria-label={tx('Rename {0}', {
                         0: item.name
                       })} />
                       <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDel(item)} aria-label={tx('Delete {0}', {
@@ -83,8 +95,9 @@ export default function AdminCatalog() {
         <aside className="stack" style={{ '--gap': '20px' }}>
           <form className="panel panel-pad stack" onSubmit={add} noValidate>
             <h2 style={{ fontSize: 16 }}>{tx(meta.addTitle)}</h2>
-            <Input value={adding.name} onChange={(e) => { setAdding((a) => ({ ...a, name: e.target.value })); setAddErr(''); }} placeholder={tab === 'specialties' ? tx('e.g. Rheumatology') : tab === 'insurers' ? tx('e.g. Medgulf') : tx('e.g. Spanish')} aria-label={tx(meta.newName)} aria-invalid={addErr ? 'true' : undefined} />
+            <Input value={adding.name} onChange={(e) => { setAdding((a) => ({ ...a, name: e.target.value })); setAddErr(''); }} placeholder={tx(PLACEHOLDER[tab])} aria-label={tx(meta.newName)} aria-invalid={addErr ? 'true' : undefined} />
             {tab === 'specialties' && <Select aria-label={tx('Icon')} value={adding.icon} onChange={(e) => setAdding((a) => ({ ...a, icon: e.target.value }))} options={ICON_OPTIONS} />}
+            {tab === 'medications' && groupInput(adding.allergenGroup, (e) => setAdding((a) => ({ ...a, allergenGroup: e.target.value })))}
             {addErr && <span className="field-error" role="alert">{addErr}</span>}
             <Button type="submit" icon={Plus} disabled={!adding.name.trim()}>{tx(meta.addButton)}</Button>
           </form>
@@ -94,7 +107,7 @@ export default function AdminCatalog() {
       <ConfirmDialog open={!!del} onClose={() => setDel(null)} title={tx('Delete {0}?', {
         0: del?.name
       })} confirmLabel={tx('Delete')}
-        description={del ? (del.usage ? tx(tab === 'insurers' ? 'In use by {0}. It will be removed from their profiles.' : 'In use by {0}.', { 0: meta.usage(del.usage) }) : tx('This entry is not used anywhere.')) : ''}
+        description={del ? (del.usage ? (tab === 'medications' ? tx('{0}. Those prescriptions keep the medicine’s name.', { 0: meta.usage(del.usage) }) : tx(tab === 'insurers' ? 'In use by {0}. It will be removed from their profiles.' : 'In use by {0}.', { 0: meta.usage(del.usage) })) : tx('This entry is not used anywhere.')) : ''}
         onConfirm={async () => { await deleteCatalogItem(tab, del.id); toast.success(tx('{0} deleted', {
           0: del.name
         })); refresh(); }} />

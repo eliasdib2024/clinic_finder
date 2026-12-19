@@ -136,12 +136,17 @@ const CATALOG = {
   specialties: { model: () => prisma.specialty, label: 'Specialty', usage: { doctors: true } },
   insurances: { model: () => prisma.insurance, label: 'Insurer', usage: { doctors: true, patients: true } },
   languages: { model: () => prisma.language, label: 'Language', usage: { doctors: true } },
+  medications: { model: () => prisma.medication, label: 'Medication', usage: { items: true } },
 };
 
 const toItemDto = (kind) => (row) => ({
   id: row.id, name: row.name, ...(kind === 'specialties' && { icon: row.icon }),
-  usage: (row._count.doctors ?? 0) + (row._count.patients ?? 0),
+  ...(kind === 'medications' && { allergenGroup: row.allergenGroup }),
+  usage: (row._count.doctors ?? 0) + (row._count.patients ?? 0) + (row._count.items ?? 0),   // items: prescription lines
 });
+
+/** Allergen groups are stored lowercase ("penicillin") so the allergy check matches them */
+const groupOf = (g) => (g ? String(g).trim().toLowerCase() : null);
 
 const kindOf = (kind) => { const k = CATALOG[kind]; if (!k) throw notFound('Catalog'); return k; };
 
@@ -155,29 +160,34 @@ export async function getCatalog() {
   return out;
 }
 
+// Column sizes: specialty_name / insurance_name 100, language_name 50, medication_name 150
+const MAX_NAME = { specialties: 100, insurances: 100, languages: 50, medications: 150 };
+
 async function uniqueName(k, name, id) {
+  const kind = Object.keys(CATALOG).find((x) => CATALOG[x] === k);
+  if (name.length > MAX_NAME[kind]) throw validationFailed([{ field: 'name', message: `Keep it under ${MAX_NAME[kind]} characters.` }]);
   const twin = await k.model().findFirst({ where: { name: { equals: name, mode: 'insensitive' }, ...(id && { id: { not: id } }) } });
   if (twin) throw conflict('This entry already exists.', [{ field: 'name', message: 'This entry already exists.' }]);
 }
 
-export async function addCatalogItem(kind, { name, icon }) {
+export async function addCatalogItem(kind, { name, icon, allergenGroup }) {
   const k = kindOf(kind);
   await uniqueName(k, name);
   const row = await k.model().create({
-    data: { name, ...(kind === 'specialties' && { icon: icon || 'Stethoscope' }) },
+    data: { name, ...(kind === 'specialties' && { icon: icon || 'Stethoscope' }), ...(kind === 'medications' && { allergenGroup: groupOf(allergenGroup) }) },
     include: { _count: { select: k.usage } },
   });
   await activity.logActivity('{0} “{1}” added to the catalog', 'catalog', { 0: k.label, 1: name });
   return toItemDto(kind)(row);
 }
 
-export async function updateCatalogItem(kind, id, { name, icon }) {
+export async function updateCatalogItem(kind, id, { name, icon, allergenGroup }) {
   const k = kindOf(kind);
   if (!(await k.model().findUnique({ where: { id } }))) throw notFound('Entry');
   await uniqueName(k, name, id);
   const row = await k.model().update({
     where: { id },
-    data: { name, ...(kind === 'specialties' && icon && { icon }) },
+    data: { name, ...(kind === 'specialties' && icon && { icon }), ...(kind === 'medications' && allergenGroup !== undefined && { allergenGroup: groupOf(allergenGroup) }) },
     include: { _count: { select: k.usage } },
   });
   await activity.logActivity('Catalog entry renamed to “{0}”', 'catalog', { 0: name });
@@ -199,6 +209,10 @@ export async function deleteCatalogItem(kind, id) {
       await tx.patient.updateMany({ where: { insuranceId: id }, data: { insuranceId: null, insuranceNumber: null } });
       await tx.doctorInsurance.deleteMany({ where: { insuranceId: id } });
       await tx.insurance.delete({ where: { id } });
+    }
+    if (kind === 'medications') {
+      // Prescriptions keep the medicine's name as written; only their link to this row is cleared (ON DELETE SET NULL)
+      await tx.medication.delete({ where: { id } });
     }
     if (kind === 'languages') {
       const others = await tx.language.findMany({ where: { id: { not: id } }, orderBy: { id: 'asc' }, take: 1 });

@@ -1,11 +1,16 @@
 // prescriptions.service.js – digital prescriptions with a public RX-XXXX-NN verification code
 import { randomInt } from 'node:crypto';
-import { notFound, forbidden, conflict, validationFailed } from '../errors/http-error.js';
+import { HttpError, notFound, forbidden, conflict, validationFailed } from '../errors/http-error.js';
 import { prisma } from '../config/prisma.js';
 import * as appointmentsRepository from '../repositories/appointments.repository.js';
 import * as activity from '../repositories/activity.repository.js';
 import { practiceOf, patientSummary } from '../utils/appointment-dto.js';
 import { todayISO, diffDays, toDbDate, fromDbDate } from '../utils/time.js';
+import { allergyConflicts } from '../utils/allergies.js';
+import { logger } from '../loggers/logger.js';
+import { prescriptionPdf, prescriptionFileName } from '../pdf/prescription-pdf.js';
+import { sendPrescription } from './mail.service.js';
+import { config } from '../config/env.js';
 
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O or 1/I – easy to read out on the phone
 const newCode = () => `RX-${Array.from({ length: 4 }, () => ALPHA[randomInt(ALPHA.length)]).join('')}-${String(randomInt(100)).padStart(2, '0')}`;
@@ -84,7 +89,7 @@ async function frequencyId(tx, desc) {
  * POST /prescriptions – an approved doctor prescribes for one of their patients.
  * Linking it to a confirmed visit that has taken place marks that visit completed.
  */
-export async function create(user, { patientId, appointmentId, diagnosis, medications, notes, followUp }) {
+export async function create(user, { patientId, appointmentId, diagnosis, medications, notes, followUp, acknowledgeAllergies = false }) {
   const doctor = await appointmentsRepository.doctorOfUser(user.id);
   if (!doctor) throw forbidden();
   if (doctor.verificationStatus !== 'approved') throw forbidden('Your profile must be verified before you can issue prescriptions.');
@@ -103,6 +108,21 @@ export async function create(user, { patientId, appointmentId, diagnosis, medica
     if (!appt) throw validationFailed([{ field: 'appointmentId', message: 'The linked appointment does not belong to this patient.' }]);
     if (appt.prescription) throw conflict('A prescription already exists for this appointment.');
   }
+  // Allergy check: the same rule as the warning on the form. A conflict needs the doctor's explicit
+  // confirmation (acknowledgeAllergies) – the warning cannot be skipped by calling the API directly.
+  const [allergies, catalog] = await Promise.all([
+    prisma.patientAllergy.findMany({ where: { patientId: patient.id }, select: { name: true } }),
+    prisma.medication.findMany({ select: { name: true, allergenGroup: true } }),
+  ]);
+  const clashes = medications
+    .map((m, i) => ({ i, found: allergyConflicts(m.name, allergies.map((a) => a.name), catalog) }))
+    .filter((c) => c.found.length);
+  if (clashes.length && !acknowledgeAllergies) {
+    const list = [...new Set(clashes.flatMap((c) => c.found))].join(', ');
+    throw conflict(`Possible allergy conflict: the patient is allergic to ${list}. Review the medications, or confirm to prescribe anyway.`,
+      clashes.map((c) => ({ field: `medications.${c.i}.name`, message: `Possible allergy conflict: patient is allergic to ${c.found.join(', ')}.` })));
+  }
+
   const completedId = await appointmentsRepository.statusId('completed');
   const completes = appt && appt.status.name === 'confirmed' && diffDays(fromDbDate(appt.date), todayISO()) <= 0;
 
@@ -133,6 +153,7 @@ export async function create(user, { patientId, appointmentId, diagnosis, medica
     return created;
   });
 
+  if (clashes.length) logger.info({ prescriptionId: rx.id, doctorId: doctor.id, items: clashes.map((c) => c.i) }, 'prescribed despite an allergy warning');
   await activity.notify(patient.userId, {
     title: 'New prescription',
     body: followUp ? '{0} issued prescription {1} and asked to see you again on {2}.' : '{0} issued prescription {1}.',
@@ -140,4 +161,41 @@ export async function create(user, { patientId, appointmentId, diagnosis, medica
     link: `/patient/prescriptions/${rx.id}`,
   });
   return { ...(await getOne(user, rx.id)), appointmentCompleted: !!completes };
+}
+
+/**
+ * POST /prescriptions/:id/email – the doctor who wrote the prescription emails it to the patient
+ * as a PDF built from the database. Waits for the mail server: 502 when the email could not be sent.
+ */
+export async function emailToPatient(user, id) {
+  const p = await prisma.prescription.findUnique({ where: { id }, include: INCLUDE });
+  if (!p || p.doctor.userId !== user.id) throw notFound('Prescription');
+  const patient = await prisma.user.findUnique({
+    where: { id: p.patient.userId }, select: { id: true, fullName: true, email: true, language: true, status: true },
+  });
+  if (patient.status !== 'active') throw conflict('This patient’s account is not active, so the prescription cannot be emailed.');
+
+  const rx = toPrescriptionDto(p);
+  const pdf = await prescriptionPdf(rx, { language: patient.language });
+  const fileName = prescriptionFileName(rx);
+  try {
+    await sendPrescription(patient, {
+      doctorName: rx.doctor.name, code: rx.code, date: rx.date, pdf, fileName,
+      link: `${config.appUrl}/patient/prescriptions/${rx.id}`,
+    });
+  } catch (err) {
+    logger.error({ prescriptionId: id, smtpError: err.code, smtpResponse: err.response }, `prescription email could not be sent: ${err.message}`);
+    throw new HttpError(502, 'The email could not be sent. Please try again in a few minutes.');
+  }
+  // The email has left: a problem from here on must not turn the answer into an error
+  try {
+    await activity.logActivity('{0} emailed prescription {1} to {2}', 'booking', { 0: rx.doctor.name, 1: rx.code, 2: patient.fullName });
+    await activity.notify(patient.id, {
+      title: 'Prescription sent by email', body: '{0} emailed you prescription {1}.',
+      vars: { 0: rx.doctor.name, 1: rx.code }, link: `/patient/prescriptions/${rx.id}`,
+    });
+  } catch (err) {
+    logger.error({ prescriptionId: id, err }, 'prescription emailed, but the activity log / notification failed');
+  }
+  return { sentTo: patient.email, fileName, code: rx.code };
 }
