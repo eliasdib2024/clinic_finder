@@ -122,3 +122,23 @@ export const deleteAccountLimiter = rateLimit({
   keyGenerator: (req) => `delete-account:${req.user.id}`,
   handler: tooMany('Too many attempts. Please wait 15 minutes and try again.'),
 });
+
+// Emailing a prescription: 3 sends of the same prescription per 15 minutes (a patient is not flooded),
+// and 30 emails per hour per doctor
+const emailPrescriptionOneLimiter = rateLimit({
+  ...common,
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  skipFailedRequests: true,
+  keyGenerator: (req) => `rx-email:${req.user.id}:${req.params.id}`,
+  handler: tooMany('This prescription was just emailed. Please wait 15 minutes before sending it again.'),
+});
+const emailPrescriptionDoctorLimiter = rateLimit({
+  ...common,
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  skipFailedRequests: true,
+  keyGenerator: (req) => `rx-email-doctor:${req.user.id}`,
+  handler: tooMany('Too many prescriptions emailed. Please wait an hour and try again.'),
+});
+export const emailPrescriptionLimiter = [emailPrescriptionDoctorLimiter, emailPrescriptionOneLimiter];

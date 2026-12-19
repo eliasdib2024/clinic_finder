@@ -3,7 +3,7 @@
 // these helpers translate them to the database ids the API expects, by matching names.
 import { http } from '../http';
 import { getDb, request } from '../db';
-import { GOVERNORATES } from '../../lib/constants';
+import { GOVERNORATES, setGovernorates } from '../../lib/constants';
 
 let cache = null;
 export const loadLookups = async () => (cache ??= await http.get('/lookups').catch((e) => { cache = null; throw e; }));
@@ -124,7 +124,18 @@ export async function syncCatalog({ fresh = false } = {}) {
     db.catalog.specialties = merge(db.catalog.specialties, L.specialties, (r, old) => ({ icon: r.icon || old?.icon || 'Stethoscope' }));
     db.catalog.insurers = merge(db.catalog.insurers, L.insurances);
     db.catalog.languages = merge(db.catalog.languages, L.languages);
+    // Governorates and cities from the database (Admin → Places). A governorate keeps the app id it had
+    // (matched by database id, then by name: 'beirut'), so saved filters and profiles still match.
+    const govs = L.governorates.map((g) => {
+      const old = GOVERNORATES.find((x) => x.apiId === g.id) || GOVERNORATES.find((x) => same(x.name, g.name));
+      return { id: old?.id ?? slugOf(g.name), apiId: g.id, name: g.name, cities: g.cities.map((c) => c.name) };
+    });
+    setGovernorates(govs);
+    db.catalog.governorates = govs;
     db.clinics = L.clinics.map(appClinic);
+    // The prescription form's lists, straight from the database
+    db.catalog.medications = (L.medications || []).map((m) => ({ id: String(m.id), apiId: m.id, name: m.name, group: m.allergenGroup || '' }));
+    db.catalog.frequencies = (L.frequencies || []).map((f) => f.name);
     return { ...db.catalog, clinics: db.clinics };
   }, { latency: 0 });
 }

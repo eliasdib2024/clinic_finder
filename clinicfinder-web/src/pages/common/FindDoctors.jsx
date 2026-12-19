@@ -10,7 +10,6 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useAuth } from '../../context/AuthContext';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { searchDoctors, SORTS } from '../../services/doctorService';
-import { GOVERNORATES, citiesOf, governorateName } from '../../lib/constants';
 import { currency } from '../../lib/format';
 
 const LIST_KEYS = ['languages', 'insurances'];
@@ -27,6 +26,7 @@ function readFilters(params) {
 }
 
 function FilterPanel({ filters, update, canMyInsurance, myInsuranceName, hasOrigin }) {
+  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   const { specialties, languages, insurers } = useCatalog();
   const [minFee, setMinFee] = useState(filters.minFee || '');
   const [maxFee, setMaxFee] = useState(filters.maxFee || '');
@@ -97,6 +97,7 @@ function FilterPanel({ filters, update, canMyInsurance, myInsuranceName, hasOrig
 }
 
 export default function FindDoctors({ base = 'patient' }) {
+  const { governorateName } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Find a doctor'));
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();

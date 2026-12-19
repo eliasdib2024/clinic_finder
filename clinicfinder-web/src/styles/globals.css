@@ -935,3 +935,11 @@ ul.closed-days.inline { margin: -4px 0 0; }
 .pc-items li.is-here svg { color: var(--amber); }
 .pc-items li.is-done svg { color: var(--emerald); }
 .pc-items a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+
+/* Admin → Places: the governorate list */
+.place-pick { appearance: none; background: none; border: 0; padding: 4px 0; text-align: start; cursor: pointer; color: inherit; font: inherit; }
+.place-row { border-inline-start: 3px solid transparent; }
+.place-row.is-selected { background: var(--teal-50); border-inline-start-color: var(--teal-600, #0d9488); }
+.place-row:hover:not(.is-selected) { background: var(--mist); }
+.person-link { color: var(--ink); text-decoration: none; }
+.person-link:hover, .person-link:focus-visible { color: var(--teal-700); text-decoration: underline; text-underline-offset: 3px; }

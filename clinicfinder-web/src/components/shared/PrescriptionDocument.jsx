@@ -3,6 +3,7 @@ import { AlertTriangle, CalendarClock } from 'lucide-react';
 import { BrandMark } from '../layout/Brand';
 import { formatDate } from '../../lib/dates';
 import { allergyConflicts } from '../../lib/allergies';
+import { useCatalog } from '../../context/CatalogContext';
 import { formatLebanesePhone } from '../../lib/validators';
 
 // Decorative verification matrix derived from the code (not a scannable QR).
@@ -14,6 +15,7 @@ function CodeMatrix({ code }) {
 const age = (dob) => (dob ? Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)) : null);
 
 export function PrescriptionDocument({ rx, preview }) {
+  const { medications: medicineList } = useCatalog();   // allergen groups from the database
   const p = rx.patient || {};
   const d = rx.doctor || {};
   return (
@@ -55,7 +57,7 @@ export function PrescriptionDocument({ rx, preview }) {
         <thead><tr><th>{tx('Medication')}</th><th>{tx('Dose')}</th><th>{tx('Frequency')}</th><th>{tx('Duration')}</th></tr></thead>
         <tbody>
           {rx.medications.map((m, i) => {
-            const conflicts = allergyConflicts(m.name, p.allergies);
+            const conflicts = allergyConflicts(m.name, p.allergies, medicineList);
             return (
               <tr key={i}>
                 <td><strong>{m.name || '—'}</strong>{m.notes && <div className="small muted">{tx(m.notes)}</div>}{preview && conflicts.length > 0 && <div className="rx-alert"><AlertTriangle size={14} />{tx('Allergy:')}{' '}{conflicts.map((x) => tx(x)).join(', ')}</div>}</td>

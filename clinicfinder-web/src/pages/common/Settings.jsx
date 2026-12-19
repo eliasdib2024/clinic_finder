@@ -15,7 +15,7 @@ import { useSignOut } from '../../components/shared/SignOut';
 import { changePassword } from '../../services/authService';
 import { resetDb } from '../../services/db';
 import { DEMO_DATA } from '../../services/seed';
-import { BLOOD_TYPES, GOVERNORATES, citiesOf } from '../../lib/constants';
+import { BLOOD_TYPES } from '../../lib/constants';
 import { LANGS } from '../../lib/i18n';
 import { email as vEmail, lebanesePhone, formatLebanesePhone, password as vPassword, confirmPassword, validate } from '../../lib/validators';
 
@@ -98,6 +98,7 @@ function ProfileTab() {
 }
 
 function HealthTab() {
+  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   const { user, setUser } = useAuth();
   const { insurers } = useCatalog();
   const toast = useToast();

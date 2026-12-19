@@ -112,21 +112,25 @@ export const deleteClinic = (id) => api(async () => {
 });
 
 // ---- Catalog: the page's keys → the API's lists
-const KIND = { specialties: 'specialties', insurers: 'insurances', languages: 'languages' };
+const KIND = { specialties: 'specialties', insurers: 'insurances', languages: 'languages', medications: 'medications' };
 const kindOf = (key) => { if (!KIND[key]) throw new ApiError(tx('Unknown catalog.'), 404); return KIND[key]; };
 const item = (x) => ({ ...x, id: String(x.id) });
 
 export const getCatalogWithUsage = () => api(async () => {
   const c = await http.get('/admin/catalog');
-  return { specialties: c.specialties.map(item), insurers: c.insurances.map(item), languages: c.languages.map(item) };
+  return { specialties: c.specialties.map(item), insurers: c.insurances.map(item), languages: c.languages.map(item), medications: (c.medications || []).map(item) };
 });
-export const addCatalogItem = (key, { name, icon }) => api(async () => {
-  const x = await http.post(`/admin/catalog/${kindOf(key)}`, { name: String(name || '').trim(), ...(key === 'specialties' && icon && { icon }) });
+const extras = (key, { icon, allergenGroup }) => ({
+  ...(key === 'specialties' && icon && { icon }),
+  ...(key === 'medications' && { allergenGroup: String(allergenGroup || '').trim() }),
+});
+export const addCatalogItem = (key, { name, icon, allergenGroup }) => api(async () => {
+  const x = await http.post(`/admin/catalog/${kindOf(key)}`, { name: String(name || '').trim(), ...extras(key, { icon, allergenGroup }) });
   await syncCatalog({ fresh: true });
   return item(x);
 });
-export const updateCatalogItem = (key, id, { name, icon }) => api(async () => {
-  const x = await http.put(`/admin/catalog/${kindOf(key)}/${Number(id)}`, { name: String(name || '').trim(), ...(key === 'specialties' && icon && { icon }) });
+export const updateCatalogItem = (key, id, { name, icon, allergenGroup }) => api(async () => {
+  const x = await http.put(`/admin/catalog/${kindOf(key)}/${Number(id)}`, { name: String(name || '').trim(), ...extras(key, { icon, allergenGroup }) });
   await syncCatalog({ fresh: true });
   return item(x);
 });
@@ -135,3 +139,22 @@ export const deleteCatalogItem = (key, id) => api(async () => {
   await syncCatalog({ fresh: true });
   return { ok: true };
 });
+
+// ---- A patient's profile (Users → a patient)
+export const getPatientProfile = (userId) => api(async () => {
+  const apiId = getDb().users.find((u) => u.id === userId)?.apiId ?? (/^\d+$/.test(String(userId)) ? Number(userId) : null);
+  if (!apiId) throw new ApiError(tx('Patient not found.'), 404);
+  return http.get(`/admin/patients/${apiId}`);
+});
+
+// ---- Places: governorates and their cities. Every change refreshes the lists used by the forms.
+const refreshPlaces = async (result) => { await syncCatalog({ fresh: true }); return result; };
+export const listPlaces = () => api(async () => (await http.get('/admin/places')).items);
+export const createGovernorate = (name) => api(async () => refreshPlaces(await http.post('/admin/governorates', { name: String(name || '').trim() })));
+export const renameGovernorate = (id, name) => api(async () => refreshPlaces(await http.put(`/admin/governorates/${id}`, { name: String(name || '').trim() })));
+export const deleteGovernorate = (id) => api(async () => refreshPlaces(await http.delete(`/admin/governorates/${id}`)));
+export const createCity = (governorateId, { name, location }) => api(async () =>
+  refreshPlaces(await http.post(`/admin/governorates/${governorateId}/cities`, { name: String(name || '').trim(), location }, { fieldMap: { 'location.latitude': 'location' } })));
+export const updateCity = (id, { name, location, governorateId }) => api(async () =>
+  refreshPlaces(await http.put(`/admin/cities/${id}`, { name: String(name || '').trim(), location, ...(governorateId && { governorateId }) }, { fieldMap: { 'location.latitude': 'location' } })));
+export const deleteCity = (id) => api(async () => refreshPlaces(await http.delete(`/admin/cities/${id}`)));

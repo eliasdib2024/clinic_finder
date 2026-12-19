@@ -46,7 +46,7 @@ tags:
   - name: Notifications
     description: The bell menu of the signed-in user
   - name: Admin
-    description: Dashboard figures, clinics and the catalog (administrators only)
+    description: Dashboard figures, patients, clinics, places and the catalog (administrators only)
 
 paths:
   # ───────────────────────────────────────────── Lookups
@@ -117,7 +117,7 @@ paths:
         - { name: cityId, in: query, schema: { type: integer, minimum: 1 }, description: "For a clinic doctor, the clinic's city" }
         - { name: minFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
         - { name: maxFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
-        - { name: languageIds, in: query, schema: { type: string, examples: ["1,4"] }, description: Comma-separated – the doctor speaks AT LEAST ONE of them }
+        - { name: languageIds, in: query, schema: { type: string, examples: ["1,4"] }, description: Comma-separated – the doctor speaks ALL of them }
         - { name: insuranceIds, in: query, schema: { type: string, examples: ["1,5"] }, description: Comma-separated – the doctor accepts ANY of them }
         - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 5 } }
         - { name: minExperience, in: query, schema: { type: integer, minimum: 0, maximum: 60 } }
@@ -834,7 +834,10 @@ paths:
       description: |
         Only for a patient who has booked with this doctor. Linking it to a confirmed visit that has taken place
         marks that visit `completed` (`appointmentCompleted: true`). One prescription per visit.
-        A frequency the database does not know yet is added to it.
+        A frequency the database does not know yet is added to it. A medicine whose name matches a row of
+        `medications` is linked to it (`medication_id`); any other name is kept as typed.
+        Allergy check: if a medicine conflicts with the patient's allergies (by name or by its allergen group),
+        the API answers 409 with the rows in `errors`, unless `acknowledgeAllergies` is true.
       requestBody:
         required: true
         content:
@@ -872,6 +875,39 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /prescriptions/{id}/email:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Prescriptions]
+      summary: Email the prescription to the patient as a PDF (the doctor who wrote it)
+      description: |
+        The API builds the PDF from the database (same content as the printed page: doctor, patient,
+        diagnosis, medications, instructions, follow-up, verification code) and emails it to the patient's
+        account address, in the patient's language (labels in French for French accounts, otherwise English).
+        File name: "PatientName_diagnosis.pdf". The patient also gets an in-app notification.
+        Waits for the mail server: 502 when the email could not be sent.
+        With MAIL_TRANSPORT=console nothing is sent: the email is printed in the API terminal and the PDF saved in the temp folder.
+        Limits: the same prescription 3 times per 15 minutes; 30 emails per hour per doctor (429).
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sentTo: { type: string, format: email }
+                  fileName: { type: string, examples: ["Rana Khoury_Contact dermatitis.pdf"] }
+                  code: { type: string, examples: [RX-AB12-34] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "502":
+          description: The mail server refused or could not be reached
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   /prescriptions/verify/{code}:
     parameters:
       - { name: code, in: path, required: true, schema: { type: string, pattern: "^RX-[A-Z0-9]{4}-\\d{2}$" }, example: RX-AB12-34, description: Case-insensitive }
@@ -1049,6 +1085,7 @@ paths:
                   specialties: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
                   insurances: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
                   languages: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  medications: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /admin/catalog/{kind}:
@@ -1092,7 +1129,153 @@ paths:
       summary: Delete an entry
       description: |
         A specialty in use cannot be deleted (409). An insurer is removed from doctors and patients who had it.
+        A medication is removed from the list; prescriptions keep its name as written.
         A language is removed from doctors (each keeps at least one); the last language cannot be deleted.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /admin/patients/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer, minimum: 1 }, description: The patient's user id }]
+    get:
+      tags: [Admin]
+      summary: One patient's profile (admin)
+      description: The account and health profile (as GET /users/{id}), with counts of visits by status, late cancellations, prescriptions and doctors seen, and the latest 50 visits and prescriptions.
+      responses:
+        "200":
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  stats:
+                    type: object
+                    properties:
+                      appointments: { type: integer }
+                      upcoming: { type: integer }
+                      byStatus: { type: object, additionalProperties: { type: integer }, examples: [{ pending: 0, confirmed: 1, completed: 3, cancelled: 1, declined: 0, no-show: 0 }] }
+                      lateCancellations: { type: integer }
+                      prescriptions: { type: integer }
+                      doctors: { type: integer, description: Different doctors among the latest visits }
+                  appointments:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        date: { type: string, format: date }
+                        time: { type: string }
+                        type: { type: string, enum: [in-person, video] }
+                        status: { type: string }
+                        statusNote: { type: string }
+                        lateCancellation: { type: boolean }
+                        doctor: { type: object, properties: { id: { type: integer }, userId: { type: integer }, name: { type: string }, specialty: { type: [string, "null"] } } }
+                  prescriptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        code: { type: string }
+                        date: { type: string, format: date }
+                        diagnosis: { type: string }
+                        medications: { type: integer, description: Number of medicines }
+                        doctor: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/places:
+    get:
+      tags: [Admin]
+      summary: Governorates with their cities, and how much each city is used
+      responses:
+        "200":
+          description: Every governorate
+          content:
+            application/json:
+              schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/AdminGovernorate" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/governorates:
+    post:
+      tags: [Admin]
+      summary: Add a governorate
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/GovernorateInput" }, example: { name: Keserwan } } }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/AdminGovernorate" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/governorates/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Admin]
+      summary: Rename a governorate
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/GovernorateInput" } } }
+      responses:
+        "200": { description: Renamed, content: { application/json: { schema: { $ref: "#/components/schemas/AdminGovernorate" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Admin]
+      summary: Delete a governorate and its cities
+      description: Refused (409) while any of its cities is used by a doctor, clinic or patient.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/governorates/{id}/cities:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Admin]
+      summary: Add a city to a governorate
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CityInput" }, example: { name: Jbeil, location: { latitude: 34.1209, longitude: 35.6479 } } } }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCity" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/cities/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Admin]
+      summary: Rename a city, move its town centre, or move it to another governorate
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CityInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCity" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Admin]
+      summary: Delete a city
+      description: Refused (409) while doctors, clinics or patients are in it.
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1118,7 +1301,7 @@ components:
     Lng: { name: lng, in: query, required: true, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: "Longitude inside Lebanon, example: 35.4828" }
     RadiusKm: { name: radiusKm, in: query, schema: { type: number, minimum: 0.5, maximum: 100, default: 10 } }
     NearbyLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
-    CatalogKind: { name: kind, in: path, required: true, schema: { type: string, enum: [specialties, insurances, languages] } }
+    CatalogKind: { name: kind, in: path, required: true, schema: { type: string, enum: [specialties, insurances, languages, medications] } }
 
   responses:
     Session:
@@ -1526,10 +1709,18 @@ components:
     # ---------- lookups
     Lookups:
       type: object
-      required: [specialties, governorates, insurances, bloodTypes, languages, genders, clinics, clinicTypes]
+      required: [specialties, governorates, insurances, bloodTypes, languages, genders, clinics, clinicTypes, medications, frequencies]
       properties:
         clinicTypes:
           type: array
+          items: { $ref: "#/components/schemas/Ref" }
+        medications:
+          type: array
+          description: Known medicines (Admin → Catalog → Medications). The doctor may still type any name.
+          items: { type: object, properties: { id: { type: integer }, name: { type: string }, allergenGroup: { type: [string, "null"], examples: [penicillin] } } }
+        frequencies:
+          type: array
+          description: The prescription form's frequency choices
           items: { $ref: "#/components/schemas/Ref" }
         specialties:
           type: array
@@ -1831,6 +2022,7 @@ components:
         diagnosis: { type: string, minLength: 3, maxLength: 200 }
         medications: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/Medication" } }
         notes: { type: string, maxLength: 2000 }
+        acknowledgeAllergies: { type: boolean, default: false, description: "The doctor confirmed they reviewed an allergy warning" }
         followUp:
           oneOf:
             - type: object
@@ -1905,20 +2097,53 @@ components:
         address: { type: string, minLength: 5, maxLength: 255 }
         phone: { type: string, description: "Lebanese number; optional" }
         location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+    PlaceUsage:
+      type: object
+      properties: { doctors: { type: integer }, clinics: { type: integer }, patients: { type: integer } }
+    AdminCity:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        governorateId: { type: integer }
+        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }], description: The town centre }
+        usage: { $ref: "#/components/schemas/PlaceUsage" }
+    AdminGovernorate:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        cities: { type: array, items: { $ref: "#/components/schemas/AdminCity" } }
+        usage: { $ref: "#/components/schemas/PlaceUsage" }
+    GovernorateInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties: { name: { type: string, minLength: 2, maxLength: 50 } }
+    CityInput:
+      type: object
+      required: [name, location]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        location: { $ref: "#/components/schemas/Point" }
+        governorateId: { type: integer, description: PUT only – move the city to another governorate }
     CatalogItem:
       type: object
       properties:
         id: { type: integer }
         name: { type: string }
         icon: { type: [string, "null"], description: Specialties only }
-        usage: { type: integer, description: "Doctors (and patients, for insurers) using it" }
+        allergenGroup: { type: [string, "null"], description: "Medications only, e.g. penicillin" }
+        usage: { type: integer, description: "Doctors (and patients, for insurers) using it; prescription lines for medications" }
     CatalogInput:
       type: object
       required: [name]
       additionalProperties: false
       properties:
-        name: { type: string, minLength: 2, maxLength: 100 }
+        name: { type: string, minLength: 2, maxLength: 150, description: "Up to 100 characters (50 for languages, 150 for medications)" }
         icon: { type: string, maxLength: 50, description: Specialties only (a lucide icon name) }
+        allergenGroup: { type: string, maxLength: 100, description: "Medications only: the allergen group (stored lowercase); empty = none" }
 
 # Every operation needs a token unless it says `security: []`
 security:

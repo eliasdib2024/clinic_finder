@@ -6,7 +6,7 @@ import * as adminApi from './api/adminApi';
 import { doctorView, publicUser, nameOf } from './serializers';
 import { cancelFutureFor, eraseAccountFrom } from './userService';
 import { addDays, todayISO } from '../lib/dates';
-import { GOVERNORATES, citiesOf, CLINIC_TYPES } from '../lib/constants';
+import { GOVERNORATES, citiesOf, governorateName, CLINIC_TYPES } from '../lib/constants';
 import { required, lebanesePhone, normalizeLebanesePhone } from '../lib/validators';
 
 const admin = (db) => requireUser(db, ['admin']);
@@ -170,6 +170,71 @@ export function deleteUser(userId) {
   });
 }
 
+// ---------------- a patient's profile ----------------
+/**
+ * Everything an admin may see about one patient: account, health profile, visits and prescriptions.
+ * Same shape in both modes (the API's GET /admin/patients/:id).
+ */
+export function getPatientProfile(userId) {
+  if (isApiConfigured()) return adminApi.getPatientProfile(userId);
+  return request((db) => {
+    admin(db);
+    const u = db.users.find((x) => x.id === userId && x.role === 'patient');
+    if (!u) throw new ApiError(tx('Patient not found.'), 404);
+    const appts = db.appointments.filter((a) => a.patientId === u.id).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+    const rxs = db.prescriptions.filter((p) => p.patientId === u.id).sort((a, b) => b.date.localeCompare(a.date));
+    const doctorOf = (id) => { const d = db.doctors.find((x) => x.id === id); const du = d && db.users.find((x) => x.id === d.userId); return { d, du }; };
+    const byStatus = Object.fromEntries(['pending', 'confirmed', 'declined', 'cancelled', 'completed', 'no-show'].map((s) => [s, appts.filter((a) => a.status === s).length]));
+    const today = new Date().toISOString().slice(0, 10);
+    const pt = u.patient || {};
+    return {
+      user: {
+        id: u.id, role: 'patient', name: u.name, email: u.email, phone: u.phone, status: u.status, statusReason: u.statusReason || null,
+        emailVerified: !!u.emailVerified, language: u.settings?.language || 'en', createdAt: u.createdAt,
+        gender: u.gender ? { name: u.gender === 'f' ? 'Female' : 'Male' } : null,
+        patient: {
+          dob: pt.dob || null, governorate: pt.governorate ? { name: governorateName(pt.governorate) } : null, city: pt.city ? { name: pt.city } : null,
+          bloodType: pt.bloodType ? { name: pt.bloodType } : null,
+          insurance: pt.insuranceId ? { name: db.catalog.insurers.find((i) => i.id === pt.insuranceId)?.name } : null,
+          insuranceNumber: pt.insuranceNumber || null, emergencyContact: pt.emergencyContact || null,
+          allergies: pt.allergies || [], noKnownAllergies: !!pt.noKnownAllergies, onboarding: pt.onboarding || null,
+        },
+      },
+      stats: {
+        appointments: appts.length, upcoming: appts.filter((a) => a.date >= today && ['pending', 'confirmed'].includes(a.status)).length,
+        byStatus, lateCancellations: appts.filter((a) => a.lateCancellation).length, prescriptions: rxs.length, doctors: new Set(appts.map((a) => a.doctorId)).size,
+      },
+      appointments: appts.slice(0, 50).map((a) => { const { d, du } = doctorOf(a.doctorId); return { id: a.id, date: a.date, time: a.time, type: a.type, status: a.status, statusNote: a.statusNote || '', lateCancellation: !!a.lateCancellation, doctor: { id: a.doctorId, name: du?.name || '—', specialty: db.catalog.specialties.find((s) => s.id === d?.specialtyId)?.name || null } }; }),
+      prescriptions: rxs.slice(0, 50).map((p) => ({ id: p.id, code: p.code, date: p.date, diagnosis: p.diagnosis, medications: p.medications.length, doctor: doctorOf(p.doctorId).du?.name || '—' })),
+    };
+  }, { latency: 0 });
+}
+
+// ---------------- places (governorates and cities) ----------------
+const NEEDS_SERVER = () => new ApiError(tx('Managing places needs the ClinicFinder server (VITE_API_URL).'), 409);
+/** [{ id, name, cities: [{ id, name, location, usage }], usage }] – read-only in demo mode */
+export function listPlaces() {
+  if (isApiConfigured()) return adminApi.listPlaces();
+  return request((db) => {
+    admin(db);
+    const zero = { doctors: 0, clinics: 0, patients: 0 };
+    return GOVERNORATES.map((g, gi) => ({
+      id: gi + 1, name: g.name, usage: zero,
+      cities: g.cities.map((c, ci) => ({ id: (gi + 1) * 100 + ci, name: c, location: null, governorateId: gi + 1, usage: {
+        doctors: db.doctors.filter((d) => d.governorate === g.id && d.city === c).length,
+        clinics: db.clinics.filter((x) => x.governorate === g.id && x.city === c).length,
+        patients: db.users.filter((u) => u.patient?.governorate === g.id && u.patient?.city === c).length,
+      } })),
+    }));
+  }, { latency: 0 });
+}
+export const createGovernorate = (name) => (isApiConfigured() ? adminApi.createGovernorate(name) : Promise.reject(NEEDS_SERVER()));
+export const renameGovernorate = (id, name) => (isApiConfigured() ? adminApi.renameGovernorate(id, name) : Promise.reject(NEEDS_SERVER()));
+export const deleteGovernorate = (id) => (isApiConfigured() ? adminApi.deleteGovernorate(id) : Promise.reject(NEEDS_SERVER()));
+export const createCity = (gid, data) => (isApiConfigured() ? adminApi.createCity(gid, data) : Promise.reject(NEEDS_SERVER()));
+export const updateCity = (id, data) => (isApiConfigured() ? adminApi.updateCity(id, data) : Promise.reject(NEEDS_SERVER()));
+export const deleteCity = (id) => (isApiConfigured() ? adminApi.deleteCity(id) : Promise.reject(NEEDS_SERVER()));
+
 // ---------------- clinics ----------------
 function validateClinic(db, c, id, { uniqueName = true } = {}) {
   const errors = {};
@@ -246,12 +311,16 @@ export function deleteClinic(id) {
 }
 
 // ---------------- catalog ----------------
-const CATALOG_KEYS = { specialties: 'specialty', insurers: 'insurer', languages: 'language' };
+const CATALOG_KEYS = { specialties: 'specialty', insurers: 'insurer', languages: 'language', medications: 'medication' };
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const usage = (db, key, id) => {
   if (key === 'specialties') return db.doctors.filter((d) => d.specialtyId === id).length;
   if (key === 'insurers') return db.doctors.filter((d) => d.insurances.includes(id)).length + db.users.filter((u) => u.patient?.insuranceId === id).length;
+  if (key === 'medications') {   // prescription lines that name this medicine
+    const name = db.catalog.medications.find((m) => m.id === id)?.name.toLowerCase();
+    return db.prescriptions.reduce((n, p) => n + p.medications.filter((m) => String(m.name).toLowerCase() === name).length, 0);
+  }
   return db.doctors.filter((d) => d.languages.includes(id)).length;
 };
 
@@ -260,15 +329,15 @@ export function getCatalogWithUsage() {
   return request((db) => {
     admin(db);
     const out = {};
-    for (const key of Object.keys(CATALOG_KEYS)) out[key] = db.catalog[key].map((x) => ({ ...x, usage: usage(db, key, x.id) }));
+    for (const key of Object.keys(CATALOG_KEYS)) out[key] = (db.catalog[key] || []).map((x) => ({ ...x, ...(key === 'medications' && { allergenGroup: x.group || null }), usage: usage(db, key, x.id) }));
     return out;
   });
 }
 
-export function addCatalogItem(key, { name, icon }) {
+export function addCatalogItem(key, { name, icon, allergenGroup }) {
   if (isApiConfigured()) {
     if (String(name || '').trim().length < 2) return Promise.reject(new ApiError(tx('Enter a name.'), 422, { name: tx('Enter a name (2+ characters).') }));
-    return adminApi.addCatalogItem(key, { name, icon });
+    return adminApi.addCatalogItem(key, { name, icon, allergenGroup });
   }
   return request((db) => {
     admin(db);
@@ -278,7 +347,8 @@ export function addCatalogItem(key, { name, icon }) {
     if (db.catalog[key].some((x) => x.name.toLowerCase() === n.toLowerCase())) throw new ApiError(tx('This entry already exists.'), 409, { name: tx('This entry already exists.') });
     let id = slug(n) || newId(CATALOG_KEYS[key]);
     while (db.catalog[key].some((x) => x.id === id)) id = `${id}-2`;
-    const item = key === 'specialties' ? { id, name: n, icon: icon || 'Stethoscope' } : { id, name: n };
+    const item = key === 'specialties' ? { id, name: n, icon: icon || 'Stethoscope' }
+      : key === 'medications' ? { id, name: n, group: String(allergenGroup || '').trim().toLowerCase() } : { id, name: n };
     db.catalog[key].push(item);
     logActivity(db, '{0} “{1}” added to the catalog', 'catalog', {
       0: CATALOG_KEYS[key][0].toUpperCase() + CATALOG_KEYS[key].slice(1),
@@ -288,10 +358,10 @@ export function addCatalogItem(key, { name, icon }) {
   });
 }
 
-export function updateCatalogItem(key, id, { name, icon }) {
+export function updateCatalogItem(key, id, { name, icon, allergenGroup }) {
   if (isApiConfigured()) {
     if (String(name || '').trim().length < 2) return Promise.reject(new ApiError(tx('Enter a name.'), 422, { name: tx('Enter a name (2+ characters).') }));
-    return adminApi.updateCatalogItem(key, id, { name, icon });
+    return adminApi.updateCatalogItem(key, id, { name, icon, allergenGroup });
   }
   return request((db) => {
     admin(db);
@@ -302,6 +372,7 @@ export function updateCatalogItem(key, id, { name, icon }) {
     if (db.catalog[key].some((x) => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) throw new ApiError(tx('This entry already exists.'), 409, { name: tx('This entry already exists.') });
     item.name = n;
     if (key === 'specialties' && icon) item.icon = icon;
+    if (key === 'medications' && allergenGroup !== undefined) item.group = String(allergenGroup || '').trim().toLowerCase();
     logActivity(db, 'Catalog entry renamed to “{0}”', 'catalog', {
       0: n
     });

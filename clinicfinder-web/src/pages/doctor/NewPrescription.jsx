@@ -10,6 +10,7 @@ import { createPrescription } from '../../services/prescriptionService';
 import { useToast } from '../../context/ToastContext';
 import { FREQUENCIES, DURATIONS } from '../../lib/constants';
 import { allergyConflicts } from '../../lib/allergies';
+import { useCatalog } from '../../context/CatalogContext';
 import { STATUS_LABEL } from '../../lib/lifecycle';
 import { addDays, diffDays, formatDate, formatTime, todayISO } from '../../lib/dates';
 
@@ -44,9 +45,15 @@ export default function NewPrescription() {
   const linkable = (record.data?.appointments || []).filter((a) => ['confirmed', 'completed'].includes(a.status) && !a.prescriptionId);
   useEffect(() => { if (record.data && appointmentId && !linkable.some((a) => a.id === appointmentId)) setAppointmentId(''); /* eslint-disable-next-line */ }, [record.data]);
 
-  const conflicts = useMemo(() => rows.map((r) => allergyConflicts(r.name, patient?.allergies || [])), [rows, patient]);
-  const anyConflict = conflicts.some((c) => c.length);
+  // Medicines and frequencies come from the database (Admin → Catalog → Medications, and the frequencies table)
+  const { medications: medicineList, frequencies: frequencyList } = useCatalog();
+  const frequencyOptions = frequencyList.length ? frequencyList : FREQUENCIES;
+  const conflicts = useMemo(() => rows.map((r) => allergyConflicts(r.name, patient?.allergies || [], medicineList)), [rows, patient, medicineList]);
+  // The API makes the same check; if it finds a conflict the page missed, the warning is shown too
+  const [serverConflict, setServerConflict] = useState(false);
+  const anyConflict = conflicts.some((c) => c.length) || serverConflict;
   useEffect(() => { setAck(false); }, [anyConflict]);
+  useEffect(() => { setServerConflict(false); }, [rows, patientId]);
 
   const setRow = (key, patch) => { setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r))); setErrors({}); };
   const validate = () => {
@@ -79,7 +86,7 @@ export default function NewPrescription() {
     if (anyConflict && !ack) { setErrors({ ack: 'Confirm you reviewed the allergy warning.' }); return; }
     setBusy(true);
     try {
-      const rx = await createPrescription({ patientId, appointmentId: appointmentId || null, diagnosis, medications: rows, notes, followUp: followUpPayload });
+      const rx = await createPrescription({ patientId, appointmentId: appointmentId || null, diagnosis, medications: rows, notes, followUp: followUpPayload, acknowledgeAllergies: anyConflict && ack });
       toast.success(tx('Prescription {0} issued', {
         0: rx.code
       }), { body: rx.appointmentCompleted ? tx('The linked visit was marked completed.') : tx('{0} can now view it.', {
@@ -87,7 +94,11 @@ export default function NewPrescription() {
       }) });
       setPreview(false);
       navigate(`/doctor/prescriptions/${rx.id}`, { replace: true });
-    } catch (e) { if (e.fields) setErrors(e.fields); toast.error(tx('Not issued'), { body: e.message }); } finally { setBusy(false); }
+    } catch (e) {
+      if (e.status === 409 && e.fields && Object.keys(e.fields).some((k) => /^m\d+name$/.test(k))) { setServerConflict(true); setAck(false); }
+      if (e.fields) setErrors(e.fields);
+      toast.error(tx('Not issued'), { body: e.message });
+    } finally { setBusy(false); }
   };
 
   const draft = patient && me.data ? {
@@ -144,7 +155,7 @@ export default function NewPrescription() {
               0: i + 1
             })} error={errors[`m${i}name`]} required id={`med-${r.key}`}><Input value={r.name} maxLength={150} onChange={(e) => setRow(r.key, { name: e.target.value })} placeholder={tx('e.g. Amoxicillin 500 mg')} autoComplete="off" /></Field>
             <Field label={tx('Dose')} error={errors[`m${i}dose`]} required><Input value={r.dose} onChange={(e) => setRow(r.key, { dose: e.target.value })} placeholder={tx('1 tablet')} /></Field>
-            <Field label={tx('Frequency')} error={errors[`m${i}frequency`]} required><Select value={r.frequency} onChange={(e) => setRow(r.key, { frequency: e.target.value })} placeholder={tx('Choose')} options={FREQUENCIES} /></Field>
+            <Field label={tx('Frequency')} error={errors[`m${i}frequency`]} required><Select value={r.frequency} onChange={(e) => setRow(r.key, { frequency: e.target.value })} placeholder={tx('Choose')} options={frequencyOptions} /></Field>
             <Field label={tx('Duration')} error={errors[`m${i}duration`]} required><Select value={r.duration} onChange={(e) => setRow(r.key, { duration: e.target.value })} placeholder={tx('Choose')} options={DURATIONS} /></Field>
             <div style={{ paddingTop: 26 }}><Button variant="ghost" icon={Trash2} aria-label={tx('Remove medication {0}', {
               0: i + 1
@@ -153,7 +164,7 @@ export default function NewPrescription() {
               <Input value={r.notes} onChange={(e) => setRow(r.key, { notes: e.target.value })} placeholder={tx('Instructions for this medication (optional), e.g. take with food')} aria-label={tx('Instructions for medication {0}', {
                 0: i + 1
               })} />
-              {conflicts[i].length > 0 && <div className="rx-alert" role="alert"><AlertTriangle size={15} />{tx('Possible allergy conflict: patient is allergic to {0}.', { 0: conflicts[i].map((x) => tx(x)).join(', ') })}.</div>}
+              {conflicts[i].length > 0 && <div className="rx-alert" role="alert"><AlertTriangle size={15} />{tx('Possible allergy conflict: patient is allergic to {0}.', { 0: conflicts[i].map((x) => tx(x)).join(', ') })}</div>}
             </div>
           </div>
         ))}

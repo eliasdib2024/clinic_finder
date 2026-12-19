@@ -9,7 +9,7 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
 import { completeOnboarding } from '../../services/userService';
-import { BLOOD_TYPES, GOVERNORATES, citiesOf } from '../../lib/constants';
+import { BLOOD_TYPES } from '../../lib/constants';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -18,6 +18,7 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
  * Reached automatically after creating a patient account; the app stays locked until it's saved.
  */
 export default function Welcome() {
+  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Your health profile'));
   const { user, setUser } = useAuth();
   const { insurers } = useCatalog();

@@ -7,7 +7,10 @@
 import { mailer, printsToConsole } from '../config/mailer.js';
 import { config } from '../config/env.js';
 import { logger } from '../loggers/logger.js';
-import { passwordResetCodeEmail, passwordChangedEmail, emailVerificationCodeEmail } from '../emails/templates.js';
+import { passwordResetCodeEmail, passwordChangedEmail, emailVerificationCodeEmail, prescriptionEmail } from '../emails/templates.js';
+import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const log = logger.child({ module: 'mail' });
 
@@ -40,4 +43,27 @@ export function sendEmailVerificationCode(user, code) {
 
 export function sendPasswordChanged(user, { fromSettings = false } = {}) {
   inBackground(() => deliver(user.email, passwordChangedEmail({ name: user.fullName, language: user.language, fromSettings }), 'password-changed'));
+}
+
+/**
+ * Emails a prescription PDF to the patient and WAITS for the mail server, so the doctor learns
+ * at once whether it left. Throws on failure (the caller answers 502).
+ * With MAIL_TRANSPORT=console nothing is sent: the email is printed and the PDF is saved in the
+ * system's temp folder so it can be opened (its path is in the log).
+ */
+export async function sendPrescription(patient, { doctorName, code, date, link, pdf, fileName }) {
+  const mail = prescriptionEmail({ name: patient.fullName, language: patient.language, doctorName, code, date, fileName, link });
+  const info = await mailer.sendMail({
+    from: config.mail.from, replyTo: config.supportEmail, to: patient.email,
+    subject: mail.subject, text: mail.text, html: mail.html,
+    attachments: [{ filename: fileName, content: pdf, contentType: 'application/pdf' }],
+  });
+  if (printsToConsole) {
+    const saved = join(tmpdir(), `clinicfinder-${code}.pdf`);
+    await writeFile(saved, pdf).catch(() => {});
+    log.info({ kind: 'prescription', to: patient.email, attachment: fileName, savedTo: saved },
+      `email not sent (MAIL_TRANSPORT=console)\n──────── ${mail.subject} ────────\n${mail.text}\n[attachment] ${fileName} (${Math.round(pdf.length / 1024)} KB) – copy saved to ${saved}\n────────────────────────────`);
+  } else {
+    log.info({ kind: 'prescription', messageId: info.messageId }, 'email sent');
+  }
 }

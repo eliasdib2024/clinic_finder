@@ -42,7 +42,7 @@ try {
 } catch { bad('Location columns are missing from the client or the database', 'npx prisma migrate dev && npx prisma generate'); }
 
 console.log('\nReference data');
-const need = { specialty: 1, insurance: 1, language: 1, bloodType: 8, gender: 2, governorate: 8, city: 1, clinicType: 5, appointmentStatus: 6, frequency: 1 };
+const need = { specialty: 1, insurance: 1, language: 1, bloodType: 8, gender: 2, governorate: 8, city: 1, clinicType: 5, appointmentStatus: 6, frequency: 1, medication: 1 };
 for (const [m, min] of Object.entries(need)) {
   if (counts[m] === undefined) continue;
   if (counts[m] < min) bad(`${m}: ${counts[m]} rows (expected at least ${min})`, 'npm run db:seed'); else ok(`${m} ok`);

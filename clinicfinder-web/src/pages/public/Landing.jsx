@@ -9,11 +9,11 @@ import { HeroVisual } from '../../components/3d/HeroVisual';
 import { Button, PulseLine, AnimatedNumber, SkeletonCards } from '../../components/ui';
 import { DoctorCard } from '../../components/shared/DoctorCard';
 import { SpecialtyIcon } from '../../components/shared/SpecialtyIcon';
-import { GOVERNORATES } from '../../lib/constants';
 import { getFeaturedDoctors, searchDoctors } from '../../services/doctorService';
 import { todayISO, diffDays } from '../../lib/dates';
 
 function HeroSearch() {
+  const { governorates: GOVERNORATES } = useCatalog();   // governorates and cities from the database (Admin → Places)
   const { t } = useI18n();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
@@ -93,7 +93,8 @@ export default function Landing() {
       <div className="container">
         <div className="stat-band" aria-label={tx('ClinicFinder in numbers')}>
           <div><strong><AnimatedNumber value={counts.doctors} /></strong><span>{tx('verified doctors')}</span></div>
-          <div><strong>9</strong><span>{tx('governorates, Akkar to the South')}</span></div>
+          {/* counted from the database (Admin → Places), so it follows governorates added or removed */}
+          <div><strong><AnimatedNumber value={catalog.governorates.length} /></strong><span>{tx('governorates across Lebanon')}</span></div>
           <div><strong><AnimatedNumber value={counts.today} /></strong><span>{tx('doctors with a free slot this week')}</span></div>
           <div><strong><AnimatedNumber value={counts.rating} format={(n) => n.toFixed(1)} /></strong><span>{tx('average patient rating')}</span></div>
         </div>

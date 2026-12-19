@@ -7,6 +7,8 @@
 export const SUPPORT_EMAIL = import.meta.env?.VITE_SUPPORT_EMAIL || 'mauriceyaacoub22@gmail.com';
 export const SUPPORT_EMAIL_DISPLAY = import.meta.env?.VITE_SUPPORT_EMAIL_DISPLAY || 'support@clinicfinder.lb';
 
+// The demo list. With the API, setGovernorates() replaces it (in place) with the database's governorates
+// and cities as soon as /lookups is loaded – admins manage them in Admin → Places.
 export const GOVERNORATES = [
   { id: 'beirut', name: 'Beirut', cities: ['Achrafieh', 'Hamra', 'Verdun', 'Ras Beirut', 'Mar Mikhael', 'Mazraa'] },
   { id: 'mount-lebanon', name: 'Mount Lebanon', cities: ['Baabda', 'Hazmieh', 'Jdeideh', 'Antelias', 'Dbayeh', 'Broummana', 'Aley', 'Beiteddine'] },
@@ -22,6 +24,10 @@ export const GOVERNORATES = [
 // English name (translate at display with tx()).
 export const governorateName = (id) => GOVERNORATES.find((g) => g.id === id)?.name ?? id;
 export const citiesOf = (id) => GOVERNORATES.find((g) => g.id === id)?.cities ?? [];
+/** Replaces the governorates in place, so every module that imported GOVERNORATES sees the new list */
+export function setGovernorates(list) {
+  GOVERNORATES.splice(0, GOVERNORATES.length, ...list);
+}
 
 // icon = lucide-react icon name (resolved in components/shared/SpecialtyIcon)
 export const DEFAULT_SPECIALTIES = [
@@ -88,6 +94,7 @@ export const WEEKDAYS = [
 export const SLOT_LENGTHS = [15, 20, 30, 45, 60];
 
 // Common medications with an allergen group used for conflict warnings.
+// Demo mode only. With the API, medicines come from the `medications` table (Admin → Catalog → Medications).
 export const MEDICATIONS = [
   { name: 'Amoxicillin 500 mg', group: 'penicillin' },
   { name: 'Amoxicillin + Clavulanic acid 1 g', group: 'penicillin' },
@@ -139,20 +146,8 @@ export const MEDICATIONS = [
 ];
 
 // Allergy keywords → allergen groups.
-export const ALLERGY_GROUPS = {
-  penicillin: ['penicillin', 'amoxicillin', 'ampicillin', 'beta-lactam'],
-  cephalosporin: ['cephalosporin', 'cef'],
-  sulfa: ['sulfa', 'sulfonamide', 'sulphonamide'],
-  nsaid: ['nsaid', 'aspirin', 'ibuprofen', 'diclofenac', 'naproxen'],
-  macrolide: ['macrolide', 'azithromycin', 'erythromycin', 'clarithromycin'],
-  opioid: ['opioid', 'codeine', 'morphine', 'tramadol'],
-  fluoroquinolone: ['quinolone', 'ciprofloxacin', 'levofloxacin'],
-  tetracycline: ['tetracycline', 'doxycycline'],
-  paracetamol: ['paracetamol', 'acetaminophen'],
-  'ace-inhibitor': ['ace inhibitor', 'lisinopril', 'ramipril'],
-  statin: ['statin'],
-};
 
+// Demo mode only. With the API, the form uses the `frequencies` table.
 export const FREQUENCIES = [
   'Once daily', 'Twice daily', 'Three times daily', 'Four times daily',
   'Every 8 hours', 'Every 12 hours', 'At bedtime', 'As needed', 'Once weekly',

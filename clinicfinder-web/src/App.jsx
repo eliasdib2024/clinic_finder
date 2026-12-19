@@ -37,6 +37,8 @@ const AdminVerifications = lazy(() => import('./pages/admin/Verifications'));
 const AdminUsers = lazy(() => import('./pages/admin/Users'));
 const AdminClinics = lazy(() => import('./pages/admin/Clinics'));
 const AdminCatalog = lazy(() => import('./pages/admin/Catalog'));
+const AdminPlaces = lazy(() => import('./pages/admin/Places'));
+const AdminPatientProfile = lazy(() => import('./pages/admin/PatientProfile'));
 
 export default function App() {
   return (
@@ -95,6 +97,8 @@ export default function App() {
         <Route path="users" element={<AdminUsers />} />
         <Route path="clinics" element={<AdminClinics />} />
         <Route path="catalog" element={<AdminCatalog />} />
+        <Route path="places" element={<AdminPlaces />} />
+        <Route path="patients/:id" element={<AdminPatientProfile />} />
         <Route path="settings" element={<Settings />} />
       </Route>
 

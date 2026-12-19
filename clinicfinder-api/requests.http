@@ -424,3 +424,9 @@ Content-Type: application/json
 ### Admin: delete an account for good (with its appointments and prescriptions) -> 204
 DELETE {{base}}/users/{{doctorSignup.response.body.user.id}}
 Authorization: Bearer {{adminLogin.response.body.token}}
+
+
+### Email a prescription to its patient as a PDF (the doctor who wrote it) -> 200 { sentTo, fileName, code }
+### MAIL_TRANSPORT=console: the email is printed in the API terminal and the PDF saved in the temp folder (path in the log)
+POST {{base}}/prescriptions/{{rx.response.body.id}}/email
+Authorization: Bearer {{doctorSignup.response.body.token}}

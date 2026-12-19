@@ -16,3 +16,7 @@ export async function create(req, res) {
   const p = await prescriptions.create(req.user, req.body);
   res.status(201).location(`${req.baseUrl}/${p.id}`).json(p);
 }
+
+export async function emailToPatient(req, res) {
+  res.json(await prescriptions.emailToPatient(req.user, req.params.id));
+}

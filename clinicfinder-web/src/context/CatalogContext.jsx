@@ -1,19 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getCatalog } from '../services/catalogService';
-import { DEFAULT_INSURERS, DEFAULT_LANGUAGES, DEFAULT_SPECIALTIES } from '../lib/constants';
+import { DEFAULT_INSURERS, DEFAULT_LANGUAGES, DEFAULT_SPECIALTIES, GOVERNORATES } from '../lib/constants';
 import { tx } from '../lib/i18n';
 
 const CatalogCtx = createContext(null);
 
 export function CatalogProvider({ children }) {
-  const [catalog, setCatalog] = useState({ specialties: DEFAULT_SPECIALTIES, insurers: DEFAULT_INSURERS, languages: DEFAULT_LANGUAGES, clinics: [] });
+  const [catalog, setCatalog] = useState({ specialties: DEFAULT_SPECIALTIES, insurers: DEFAULT_INSURERS, languages: DEFAULT_LANGUAGES, clinics: [], medications: [], frequencies: [] });
   const [loaded, setLoaded] = useState(false);
   const reload = useCallback(async () => { const c = await getCatalog(); setCatalog(c); setLoaded(true); return c; }, []);
   useEffect(() => { reload().catch(() => setLoaded(true)); }, [reload]);
   const value = useMemo(() => {
     const by = (list) => Object.fromEntries(list.map((x) => [x.id, x]));
     return {
-      ...catalog, loaded, reload,
+      ...catalog, medications: catalog.medications || [], frequencies: catalog.frequencies || [], loaded, reload,
+      // Governorates and their cities: the database's list with the API (Admin → Places), the demo list otherwise
+      governorates: catalog.governorates || [...GOVERNORATES],
+      citiesOf: (gid) => (catalog.governorates || GOVERNORATES).find((g) => g.id === gid)?.cities ?? [],
+      governorateName: (gid) => (catalog.governorates || GOVERNORATES).find((g) => g.id === gid)?.name ?? gid,
       specialtyById: by(catalog.specialties), insurerById: by(catalog.insurers), languageById: by(catalog.languages),
       // Display names in the active language (stored values stay as ids).
       specialtyName: (id) => tx(catalog.specialties.find((s) => s.id === id)?.name || id),

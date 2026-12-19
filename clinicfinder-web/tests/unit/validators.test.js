@@ -66,6 +66,14 @@ describe('helpers', () => {
     expect(allergyConflicts('Amoxicillin 500 mg', ['Penicillin'])).toEqual(['Penicillin']);
     expect(allergyConflicts('Ibuprofen 400 mg', ['Aspirin'])).toEqual(['Aspirin']);
     expect(allergyConflicts('Paracetamol 500 mg', ['Penicillin'])).toEqual([]);
+    // The medicine's allergen group comes from the medicines list (the database's medications table)
+    const list = [{ name: 'Hydrochlorothiazide 25 mg', group: 'sulfa' }, { name: 'Cefixime 400 mg', allergenGroup: 'cephalosporin' }, { name: 'Xyz 10 mg', group: 'newgroup' }];
+    expect(allergyConflicts('Hydrochlorothiazide 25 mg', ['Sulfa drugs'], list)).toEqual(['Sulfa drugs']);
+    expect(allergyConflicts('hydrochlorothiazide 25 MG', ['Sulfa drugs'], list)).toEqual(['Sulfa drugs']);
+    expect(allergyConflicts('Hydrochlorothiazide 25 mg', ['Sulfa drugs'])).toEqual([]);           // without the list the group is unknown
+    expect(allergyConflicts('Cefixime 400 mg', ['Cephalosporins'], list)).toEqual(['Cephalosporins']);
+    expect(allergyConflicts('Xyz 10 mg', ['Allergic to newgroup'], list)).toEqual(['Allergic to newgroup']);   // a group an admin made up
+    expect(allergyConflicts('My own cream', ['Penicillin'], list)).toEqual([]);
   });
 
   it('generates RX codes in the documented format', () => {

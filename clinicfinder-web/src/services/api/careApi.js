@@ -6,7 +6,6 @@ import { tx } from '../../lib/i18n';
 import { translated } from './authApi';
 import { publicDoctorId, apiIdOfPublicDoctor, planningFrom } from './bridge';
 import { appGender, appSpecialtyId } from './lookups';
-import { announceProfileChange } from '../../lib/profileCompletion';
 
 // Every API call goes through here: errors come back translated, with field messages under the right inputs
 const api = async (fn) => { try { return await fn(); } catch (err) { throw translated(err); } };
@@ -72,7 +71,6 @@ export const saveMySchedule = ({ schedule, slotLength, autoConfirm, blockedDates
   // "schedule.mon.end" → the form shows it under Monday
   try {
     const { planning, clashes } = await http.put('/doctors/me/schedule', body);
-    announceProfileChange();   // opening hours are part of the profile checklist
     return { planning: planningFrom(planning), clashes };
   } catch (err) {
     if (err.fields) {   // "schedule.mon.breaks.0" → "mon": the Schedule page shows one message per day
@@ -100,6 +98,11 @@ export const updateAppointmentStatus = (id, status, note = '') => api(async () =
   appointmentFromApi(await http.patch(`/appointments/${num(id)}/status`, { status, note: String(note || '').trim() })));
 
 // ---- prescriptions
+// "Possible allergy conflict: patient is allergic to Penicillin." → shown in the reader's language
+const allergyText = (msg) => {
+  const m = /^Possible allergy conflict: patient is allergic to (.+)\.$/.exec(String(msg));
+  return m ? tx('Possible allergy conflict: patient is allergic to {0}.', { 0: m[1] }) : msg;
+};
 export const listPrescriptions = ({ q = '' } = {}) => api(async () =>
   (await http.get(`/prescriptions?${new URLSearchParams({ q: q.trim() })}`)).items.map(prescriptionFromApi));
 export const getPrescription = (id) => api(async () => prescriptionFromApi(await http.get(`/prescriptions/${num(id)}`)));
@@ -107,9 +110,11 @@ export const verifyPrescription = (code) => api(async () => {
   const v = await http.get(`/prescriptions/verify/${encodeURIComponent(code)}`);
   return { ...v, doctor: { ...v.doctor, specialty: tx(v.doctor.specialty ?? '') } };
 });
-export const createPrescription = ({ patientId, appointmentId, diagnosis, medications, notes, followUp }) => api(async () => {
-  const rows = medications.map((m) => ({ name: String(m.name || '').trim(), dose: String(m.dose || '').trim(), frequency: String(m.frequency || '').trim(), duration: String(m.duration || '').trim(), notes: String(m.notes || '').trim() }))
+export const createPrescription = ({ patientId, appointmentId, diagnosis, medications, notes, followUp, acknowledgeAllergies = false }) => api(async () => {
+  const all = medications.map((m, row) => ({ row, name: String(m.name || '').trim(), dose: String(m.dose || '').trim(), frequency: String(m.frequency || '').trim(), duration: String(m.duration || '').trim(), notes: String(m.notes || '').trim() }))
     .filter((m) => m.name || m.dose || m.frequency || m.duration);
+  const rows = all.map(({ row, ...m }) => m);
+  const formRow = (i) => all[Number(i)]?.row ?? i;   // the API counts only filled rows; the form counts every row
   const body = {
     patientId: num(patientId),
     appointmentId: appointmentId ? num(appointmentId) : null,
@@ -117,10 +122,22 @@ export const createPrescription = ({ patientId, appointmentId, diagnosis, medica
     medications: rows,
     notes: String(notes || '').trim(),
     followUp: followUp && (followUp.date || followUp.note) ? { date: followUp.date, note: String(followUp.note || '').trim() } : null,
+    acknowledgeAllergies: !!acknowledgeAllergies,
   };
-  const rx = await http.post('/prescriptions', body, { fieldMap: { 'followUp.date': 'followUpDate' } });
+  let rx;
+  try {
+    rx = await http.post('/prescriptions', body, { fieldMap: { 'followUp.date': 'followUpDate' } });
+  } catch (err) {
+    // "medications.1.name" → "m1name": the form shows the message under that row's field
+    if (err.fields) err.fields = Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k.replace(/^medications\.(\d+)\.(\w+)$/, (_, i, f) => `m${formRow(i)}${f}`), allergyText(v)]));
+    if (err.status === 409 && /^Possible allergy conflict/.test(err.message)) err.message = tx('Possible allergy conflict. Review the medications, or confirm to prescribe anyway.');
+    throw err;
+  }
   return { ...prescriptionFromApi(rx), appointmentCompleted: rx.appointmentCompleted };
 });
+
+/** The doctor emails the prescription to the patient (a PDF built by the API) → { sentTo, fileName, code } */
+export const emailPrescription = (id) => api(() => http.post(`/prescriptions/${num(id)}/email`));
 
 // ---- the doctor's patients
 export const listMyPatients = () => api(async () => (await http.get('/doctors/me/patients')).items.map((p) => ({

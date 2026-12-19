@@ -1,11 +1,11 @@
 import { tx } from '../../lib/i18n';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import { prescriptionFileName } from '../../lib/format';
-import { ArrowLeft, Printer, Copy, ShieldCheck } from 'lucide-react';
-import { Button, Skeleton, ErrorState } from '../../components/ui';
+import { ArrowLeft, Printer, Copy, ShieldCheck, Mail } from 'lucide-react';
+import { Button, Skeleton, ErrorState, ConfirmDialog } from '../../components/ui';
 import { PrescriptionDocument } from '../../components/shared/PrescriptionDocument';
-import { getPrescription } from '../../services/prescriptionService';
+import { getPrescription, emailPrescription } from '../../services/prescriptionService';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { useToast } from '../../context/ToastContext';
 
@@ -29,6 +29,15 @@ export default function PrescriptionPage() {
     window.addEventListener('afterprint', after);
     return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
   }, [data]);
+  // Doctor only: send the prescription to the patient's email address as a PDF
+  const [mailOpen, setMailOpen] = useState(false);
+  const sendEmail = async () => {
+    const r = await emailPrescription(data.id);
+    toast.success(tx('Prescription sent'), {
+      body: r.demo ? tx('Demo mode: no email is sent. {0} was notified in the app.', { 0: data.patient.name })
+        : tx('Emailed to {0} as {1}.', { 0: r.sentTo, 1: r.fileName }),
+    });
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(data.code); toast.success(tx('Code copied'), { body: data.code }); } catch { toast.info(data.code); } };
   return (
     <div style={{ maxWidth: 880, marginInline: 'auto' }}>
@@ -38,11 +47,18 @@ export default function PrescriptionPage() {
           <div className="row wrap" style={{ '--gap': '8px' }}>
             <Button variant="secondary" size="sm" icon={Copy} onClick={copy}>{tx('Copy code')}</Button>
             <Button variant="secondary" size="sm" icon={ShieldCheck} to={`/verify/${data.code}`} target="_blank">{tx('Verify')}</Button>
+            {role === 'doctor' && <Button variant="secondary" size="sm" icon={Mail} onClick={() => setMailOpen(true)}>{tx('Email to patient')}</Button>}
             <Button size="sm" icon={Printer} onClick={() => window.print()}>{tx('Print or save as PDF')}</Button>
           </div>
         )}
       </div>
       {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div className="panel panel-pad stack"><Skeleton h={60} /><Skeleton h={90} /><Skeleton h={160} /></div> : <PrescriptionDocument rx={data} />}
+      {role === 'doctor' && data && (
+        <ConfirmDialog open={mailOpen} onClose={() => setMailOpen(false)} onConfirm={sendEmail} tone="primary"
+          title={tx('Email this prescription to {0}?', { 0: data.patient.name })}
+          description={tx('A PDF of prescription {0} will be sent to {1}. The patient can show it at the pharmacy or print it.', { 0: data.code, 1: data.patient.email || tx('their email address') })}
+          confirmLabel={tx('Send email')} cancelLabel={tx('Cancel')} />
+      )}
       <p className="tiny muted no-print" style={{ marginTop: 12 }}>{tx('Tip: in the print dialog choose “Save as PDF” to keep a copy.')}</p>
     </div>
   );

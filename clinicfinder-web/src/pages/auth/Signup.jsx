@@ -8,10 +8,10 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
 import { needsEmailVerification, afterSignupStep } from '../../routes/guards';
-import { GOVERNORATES, citiesOf } from '../../lib/constants';
 import { email as vEmail, lebanesePhone, password as vPassword, confirmPassword, licenseNumber, required, validate } from '../../lib/validators';
 
 export default function Signup() {
+  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Create account'));
   const [params] = useSearchParams();
   const { signup } = useAuth();

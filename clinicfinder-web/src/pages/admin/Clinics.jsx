@@ -6,12 +6,13 @@ import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listClinics, createClinic, updateClinic, deleteClinic } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
 import { useCatalog } from '../../context/CatalogContext';
-import { CLINIC_TYPES, GOVERNORATES, citiesOf, governorateName } from '../../lib/constants';
+import { CLINIC_TYPES } from '../../lib/constants';
 import { lebanesePhone, formatLebanesePhone } from '../../lib/validators';
 
 const EMPTY = { name: '', type: 'medical-center', governorate: '', city: '', address: '', phone: '' };
 
 function ClinicForm({ open, initial, onClose, onSaved }) {
+  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   const toast = useToast();
   const [v, setV] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -56,6 +57,7 @@ function ClinicForm({ open, initial, onClose, onSaved }) {
 }
 
 export default function AdminClinics() {
+  const { governorates: GOVERNORATES, governorateName } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Clinics'));
   const toast = useToast();
   const { reload: reloadCatalog } = useCatalog();
