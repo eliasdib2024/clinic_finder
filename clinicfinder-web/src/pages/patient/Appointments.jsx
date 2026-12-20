@@ -1,13 +1,17 @@
 import { tx } from '../../lib/i18n';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarDays, CalendarClock, XCircle, FileText, RotateCw, Info, Search, AlertTriangle, History, Ban } from 'lucide-react';
+import { CalendarDays, CalendarClock, XCircle, FileText, RotateCw, Info, Search, AlertTriangle, History, Ban, Star, Pencil } from 'lucide-react';
 import { Avatar, Button, ConfirmDialog, EmptyState, ErrorState, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
 import { DateBlock, AppointmentMeta, StatusNote, RescheduleModal, AppointmentDetail, isLate, hoursUntil } from '../../components/shared/AppointmentBits';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { listMyAppointments, cancelAppointment } from '../../services/appointmentService';
 import { useToast } from '../../context/ToastContext';
 import { formatDate, formatTime, dateTime, now } from '../../lib/dates';
+import { Stars, ReviewModal } from '../../components/shared/Reviews';
+import { myReviews } from '../../services/api/reviewsApi';
+import { apiIdOfPublicDoctor } from '../../services/api/bridge';
+import { isApiConfigured } from '../../services/http';
 
 export default function PatientAppointments() {
   useDocumentTitle(tx('My appointments'));
@@ -18,6 +22,23 @@ export default function PatientAppointments() {
   const [reschedule, setReschedule] = useState(null);
   const [cancel, setCancel] = useState(null);
   const [detail, setDetail] = useState(null);
+  // Ratings: my reviews by doctor (database id), and the visit being rated
+  const [reviews, setReviews] = useState({ byDoctor: {}, reviewable: [] });
+  const [rating, setRating] = useState(null);   // { apiId, name }
+  const loadReviews = useCallback(() => {
+    if (!isApiConfigured()) return;
+    myReviews().then((r) => setReviews({ byDoctor: Object.fromEntries(r.items.map((x) => [x.doctor.id, x])), reviewable: r.reviewable })).catch(() => {});
+  }, []);
+  useEffect(() => { loadReviews(); }, [loadReviews]);
+  // From the "How was your visit?" notification: ?tab=past&rate=<doctor id> opens the form
+  useEffect(() => {
+    const id = Number(params.get('rate'));
+    if (!id || !data || !reviews.reviewable.includes(id)) return;
+    const a = data.find((x) => apiIdOfPublicDoctor(x.doctorId) === id);
+    if (a) setRating({ apiId: id, name: a.doctor.name });
+    const next = new URLSearchParams(params); next.delete('rate'); setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, reviews.reviewable]);
 
   const groups = useMemo(() => {
     const list = data || [];
@@ -80,6 +101,14 @@ export default function PatientAppointments() {
                 <Button variant="secondary" size="sm" icon={CalendarClock} onClick={() => setReschedule(a)}>{tx('Reschedule')}</Button>
                 <Button variant="danger-soft" size="sm" icon={XCircle} onClick={() => setCancel(a)}>{tx('Cancel')}</Button>
               </>}
+              {a.status === 'completed' && (() => {
+                const apiId = apiIdOfPublicDoctor(a.doctorId);
+                if (!apiId || !reviews.reviewable.includes(apiId)) return null;
+                const mine = reviews.byDoctor[apiId];
+                return mine
+                  ? <Button variant="ghost" size="sm" icon={Pencil} onClick={() => setRating({ apiId, name: a.doctor.name })} aria-label={tx('Edit your review of {0}', { 0: a.doctor.name })}><Stars value={mine.rating} size={13} /></Button>
+                  : <Button variant="primary" size="sm" icon={Star} onClick={() => setRating({ apiId, name: a.doctor.name })}>{tx('Rate visit')}</Button>;
+              })()}
               {a.prescriptionId && <Button variant="soft" size="sm" icon={FileText} to={`/patient/prescriptions/${a.prescriptionId}`}>{tx('Prescription')}</Button>}
               {tab !== 'upcoming' && <Button variant="secondary" size="sm" icon={RotateCw} to={`/patient/doctors/${a.doctorId}`}>{tx('Book again')}</Button>}
             </div>
@@ -101,6 +130,7 @@ export default function PatientAppointments() {
         )}
       </ConfirmDialog>
       <AppointmentDetail a={detail} open={!!detail} onClose={() => setDetail(null)} who="doctor" />
+      <ReviewModal open={!!rating} onClose={() => setRating(null)} doctor={rating} existing={rating ? reviews.byDoctor[rating.apiId] : null} onSaved={loadReviews} />
     </div>
   );
 }

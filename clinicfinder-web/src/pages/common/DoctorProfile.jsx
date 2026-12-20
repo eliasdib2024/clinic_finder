@@ -16,6 +16,8 @@ import { WEEKDAYS, CLINIC_TYPES } from '../../lib/constants';
 import { weekdayKey, todayISO, formatTime, formatDate } from '../../lib/dates';
 import { currency } from '../../lib/format';
 import { formatLebanesePhone } from '../../lib/validators';
+import { DoctorReviews } from '../../components/shared/Reviews';
+import { isApiConfigured } from '../../services/http';
 
 function Hours({ schedule }) {
   const today = weekdayKey(todayISO());
@@ -42,7 +44,7 @@ export default function DoctorProfile({ base = 'patient' }) {
   const { insurerName } = useCatalog();
   const toast = useToast();
   const navigate = useNavigate();
-  const { data: d, loading, error, reload } = useAsync(() => getDoctor(id), [id]);
+  const { data: d, loading, error, reload, setData } = useAsync(() => getDoctor(id), [id]);
   const [slot, setSlot] = useState(null);
   const [booking, setBooking] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -87,7 +89,7 @@ export default function DoctorProfile({ base = 'patient' }) {
                   <div className="row wrap muted" style={{ marginTop: 6, '--gap': '14px' }}>
                     <span className="row" style={{ '--gap': '6px' }}><SpecialtyIcon name={d.specialtyIcon} size={16} />{tx(d.specialty)}</span>
                     <span className="row" style={{ '--gap': '6px' }}><MapPin size={16} aria-hidden />{tx(d.city)}, {d.governorateName}</span>
-                    <span className="rating"><Star aria-hidden />{d.rating ? d.rating.toFixed(1) : tx('New')}<span className="muted" style={{ fontWeight: 400 }}>· {d.reviewsCount}{' '}{tx('reviews')}</span></span>
+                    <a href="#reviews" className="rating" style={{ color: 'inherit' }}><Star aria-hidden />{d.reviewsCount ? d.rating.toFixed(1) : tx('New')}<span className="muted" style={{ fontWeight: 400 }}>· {tx(d.reviewsCount === 1 ? '1 review' : '{0} reviews', { 0: d.reviewsCount })}</span></a>
                   </div>
                 </div>
                 <div className="facts">
@@ -168,6 +170,10 @@ export default function DoctorProfile({ base = 'patient' }) {
                 </div>
               </div>
             </section>
+
+            {d.apiId && isApiConfigured() && (
+              <DoctorReviews apiDoctorId={d.apiId} doctorName={d.name} isPatient={user?.role === 'patient'} onChanged={() => getDoctor(id).then(setData).catch(() => {})} />
+            )}
           </div>
 
           <aside className="sticky-book">

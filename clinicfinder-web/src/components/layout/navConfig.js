@@ -1,4 +1,4 @@
-import { LayoutDashboard, Search, CalendarDays, FileText, Settings, Users, CalendarClock, UserRound, ShieldCheck, Building2, Library, FilePlus2, MapPinned } from 'lucide-react';
+import { LayoutDashboard, Search, CalendarDays, FileText, Settings, Users, CalendarClock, UserRound, ShieldCheck, Building2, Library, FilePlus2, MapPinned, Star } from 'lucide-react';
 
 export const NAV = {
   patient: [
@@ -18,6 +18,7 @@ export const NAV = {
     { section: 'Practice' },
     { to: '/doctor/schedule', key: 'nav.schedule', icon: CalendarClock },
     { to: '/doctor/profile', key: 'nav.profile', icon: UserRound },
+    { to: '/doctor/reviews', key: 'nav.reviews', icon: Star },
     { to: '/doctor/settings', key: 'nav.settings', icon: Settings },
   ],
   admin: [
@@ -27,6 +28,7 @@ export const NAV = {
     { to: '/admin/clinics', key: 'nav.clinics', icon: Building2 },
     { to: '/admin/catalog', key: 'nav.catalog', icon: Library },
     { to: '/admin/places', key: 'nav.places', icon: MapPinned },
+    { to: '/admin/reviews', key: 'nav.reviews', icon: Star },
     { section: 'Account' },
     { to: '/admin/settings', key: 'nav.settings', icon: Settings },
   ],

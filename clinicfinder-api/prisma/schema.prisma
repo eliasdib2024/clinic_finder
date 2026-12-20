@@ -192,6 +192,7 @@ model Patient {
   allergies     PatientAllergy[]
   appointments  Appointment[]
   prescriptions Prescription[]
+  reviews       Review[]
 
   @@map("patients")
 }
@@ -267,6 +268,7 @@ model Doctor {
   blockedDates  BlockedDate[]
   appointments  Appointment[]
   prescriptions Prescription[]
+  reviews       Review[]
 
   @@index([specialtyId, cityId])
   @@index([verificationStatus])
@@ -479,6 +481,27 @@ model AppointmentHistory {
 }
 
 // ──────────────────────────── Prescriptions ──────────────────────────
+
+// A patient's rating of a doctor: 1–5 stars and an optional comment. One per patient and doctor (editable),
+// allowed only after a completed visit. Doctor.rating / reviewsCount are recalculated from the visible ones.
+model Review {
+  id           Int       @id @default(autoincrement()) @map("review_id")
+  patientId    Int       @map("patient_id")
+  doctorId     Int       @map("doctor_id")
+  rating       Int       @map("review_rating") // 1–5 (check constraint)
+  comment      String?   @map("review_comment") @db.VarChar(1000)
+  hidden       Boolean   @default(false) @map("review_hidden") // hidden by an administrator: not shown, not counted
+  hiddenReason String?   @map("review_hidden_reason") @db.VarChar(300)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, doctorId])
+  @@index([doctorId, hidden, createdAt])
+  @@map("reviews")
+}
 
 model Prescription {
   id            Int       @id @default(autoincrement()) @map("prescription_id")

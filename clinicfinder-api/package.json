@@ -16,6 +16,9 @@
     "db:test": "node scripts/test-db.js",
     "db:check": "node scripts/check-db.js",
     "clinics:import": "node scripts/import-osm-clinics.js",
+    "test-doctors:add": "node scripts/test-doctors.js add",
+    "test-doctors:reviews": "node scripts/test-doctors.js reviews",
+    "test-doctors:remove": "node scripts/test-doctors.js remove",
     "mail:test": "node scripts/test-mail.js",
     "lint:api": "node scripts/lint-openapi.js"
   },

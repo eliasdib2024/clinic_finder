@@ -148,7 +148,7 @@ function HealthTab() {
         <Field label={tx('Insurance')}><Select value={v.insuranceId} onChange={set('insuranceId')} placeholder={tx('No insurance / self-pay')} options={insurers} /></Field>
         <Field label={tx('Policy or membership number')} error={errors.insuranceNumber}><Input value={v.insuranceNumber} onChange={set('insuranceNumber')} disabled={!v.insuranceId} /></Field>
       </div>
-      <Field label={tx('Emergency contact')} error={errors.emergencyContact} hint={tx('Optional — a Lebanese phone number.')}><Input icon={Phone} type="tel" value={v.emergencyContact} onChange={set('emergencyContact')} /></Field>
+      <Field label={tx('Emergency contact')} error={errors.emergencyContact}><Input icon={Phone} type="tel" value={v.emergencyContact} onChange={set('emergencyContact')} /></Field>
       <div><Button type="submit" loading={busy}>{tx('Save health details')}</Button></div>
     </form>
   );

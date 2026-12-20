@@ -35,6 +35,8 @@ tags:
     description: The signed-in user's account (all roles) and account administration
   - name: Nearby
     description: The closest real clinics and verified doctors to a point in Lebanon (public)
+  - name: Reviews
+    description: Patients rate the doctors they have seen (1–5 stars + comment); admins moderate
   - name: Directory
     description: The verified doctors patients can find – "Find a doctor" (public)
   - name: Schedule
@@ -150,6 +152,127 @@ paths:
           description: The doctor
           content: { application/json: { schema: { $ref: "#/components/schemas/PublicDoctor" } } }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  # ───────────────────────────────────────────── Reviews
+  /directory/doctors/{id}/reviews:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Reviews]
+      summary: A doctor's visible reviews (newest first) and their summary
+      description: Authors are shown as first name + last initial. Hidden reviews are neither listed nor counted.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 5 } }
+      responses:
+        "200":
+          description: Summary and one page of reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: { $ref: "#/components/schemas/ReviewSummary" }
+                  items: { type: array, items: { $ref: "#/components/schemas/PublicReview" } }
+                  total: { type: integer }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  pages: { type: integer }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reviews/mine:
+    get:
+      tags: [Reviews]
+      summary: My reviews, and the doctors I can rate (patient)
+      responses:
+        "200":
+          description: "`reviewable` = doctors with a completed visit; `canReview` = those not rated yet"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Review" } }
+                  reviewable: { type: array, items: { type: integer } }
+                  canReview: { type: array, items: { type: integer } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /reviews/doctors/{doctorId}:
+    parameters: [{ name: doctorId, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    put:
+      tags: [Reviews]
+      summary: Rate a doctor, or change my rating (patient, after a completed visit)
+      description: One review per patient and doctor. The doctor's `rating` and `reviewsCount` are recalculated at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: [string, "null"], maxLength: 1000 }
+            example: { rating: 5, comment: Very attentive and on time. }
+      responses:
+        "200": { description: Review updated, content: { application/json: { schema: { $ref: "#/components/schemas/ReviewSaved" } } } }
+        "201": { description: Review created, content: { application/json: { schema: { $ref: "#/components/schemas/ReviewSaved" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Reviews]
+      summary: Delete my review of a doctor (patient)
+      responses:
+        "200": { description: Deleted – the doctor's new score, content: { application/json: { schema: { type: object, properties: { removed: { type: boolean }, doctor: { $ref: "#/components/schemas/DoctorScore" } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reviews/received:
+    get:
+      tags: [Reviews]
+      summary: The signed-in doctor's reviews (hidden ones included, marked)
+      parameters: [{ $ref: "#/components/parameters/Page" }, { $ref: "#/components/parameters/PageSize" }]
+      responses:
+        "200": { description: Summary and one page of reviews }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /reviews:
+    get:
+      tags: [Reviews]
+      summary: All reviews, newest first (admin moderation)
+      parameters:
+        - { name: hidden, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Doctor or patient name, or text" }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200": { description: One page of reviews }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /reviews/{id}/visibility:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Reviews]
+      summary: Hide a review (with a reason) or show it again (admin)
+      description: A hidden review is not shown and not counted in the doctor's score. The patient is notified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+                reason: { type: string, minLength: 5, maxLength: 300, description: Required when hiding }
+      responses:
+        "200": { description: The review and the doctor's new score }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   # ───────────────────────────────────────────── Auth
   /auth/login:
@@ -1799,6 +1922,39 @@ components:
         total: { type: integer }
         attribution: { type: string }
         items: { type: array, items: { $ref: "#/components/schemas/PublicDoctor" } }
+    PublicReview:
+      type: object
+      properties:
+        id: { type: integer }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: [string, "null"] }
+        author: { type: string, examples: ["Maurice Y."] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        edited: { type: boolean }
+    Review:
+      allOf:
+        - $ref: "#/components/schemas/PublicReview"
+        - type: object
+          properties:
+            hidden: { type: boolean }
+            hiddenReason: { type: [string, "null"] }
+            doctor: { type: object, properties: { id: { type: integer }, userId: { type: integer }, name: { type: string }, specialty: { type: [string, "null"] } } }
+    ReviewSummary:
+      type: object
+      properties:
+        average: { type: number, examples: [4.6] }
+        count: { type: integer }
+        distribution: { type: object, description: "Number of visible reviews per star: { \"5\": 12, \"4\": 3, … }", additionalProperties: { type: integer } }
+    DoctorScore:
+      type: object
+      properties: { id: { type: integer }, rating: { type: number }, reviewsCount: { type: integer } }
+    ReviewSaved:
+      type: object
+      properties:
+        review: { $ref: "#/components/schemas/Review" }
+        created: { type: boolean }
+        doctor: { $ref: "#/components/schemas/DoctorScore" }
     PublicDoctor:
       type: object
       description: A doctor as patients see them (no email, personal phone or license number)

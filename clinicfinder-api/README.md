@@ -125,6 +125,9 @@ users: 0
 | `npm run db:check` | Checks the database is in step with the code: every migration applied, the generated client reads every table, the reference data is seeded. Prints the command to run for anything missing |
 | `npm run lint:api` | Checks `docs/openapi.yaml` (valid OpenAPI 3.1, every `$ref` resolves) |
 | `npm run clinics:import` | Imports / refreshes the real clinics of Lebanon from OpenStreetMap |
+| `npm run test-doctors:add` | Local testing only: adds 12 fictional, approved doctors (emails `…@test.clinicfinder.invalid`, password `Doctor@Test2026`) |
+| `npm run test-doctors:reviews` | Local testing only: adds 10 fictional patients with completed visits and 31 reviews of the test doctors (password `Patient@Test2026`) |
+| `npm run test-doctors:remove` | Removes every `@test.clinicfinder.invalid` account with its visits, prescriptions and reviews |
 | `npm run mail:test -- you@example.com` | Sends one test email with the `.env` mail settings |
 
 ---

@@ -233,7 +233,7 @@ export async function cancel(user, id, { reason = '' }) {
 const STATUS_MESSAGES = {
   confirmed: ['Appointment confirmed', '{0} confirmed your visit on {1}.', 'success'],
   declined: ['Booking declined', '{0} declined your request for {1}: “{2}”', 'warning'],
-  completed: ['Visit completed', 'Your visit with {0} is marked as completed.', 'info'],
+  completed: ['How was your visit?', 'Your visit with {0} is completed. Rate it to help other patients.', 'info'],
   'no-show': ['Missed appointment', 'You were marked as a no-show for {1}.', 'warning'],
 };
 
@@ -253,7 +253,7 @@ export async function updateStatus(user, id, { status, note = '' }) {
   await activity.notify(a.patient.userId, {
     title, body, kind,
     vars: { 0: doctor.user.fullName, 1: when(fromDbDate(a.date), fromDbTime(a.time)), 2: note },
-    link: status === 'declined' ? '/patient/appointments?tab=cancelled' : '/patient/appointments',
+    link: status === 'declined' ? '/patient/appointments?tab=cancelled' : status === 'completed' ? `/patient/appointments?tab=past&rate=${doctor.id}` : '/patient/appointments',
   });
   return toAppointmentDto(await repo.findById(id));
 }

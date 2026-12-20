@@ -11,6 +11,7 @@ import { appointmentsRouter } from './appointments.routes.js';
 import { prescriptionsRouter } from './prescriptions.routes.js';
 import { notificationsRouter } from './notifications.routes.js';
 import { adminRouter } from './admin.routes.js';
+import { reviewsRouter } from './reviews.routes.js';
 
 export const apiRouter = Router();
 
@@ -25,3 +26,4 @@ apiRouter.use('/appointments', appointmentsRouter);
 apiRouter.use('/prescriptions', prescriptionsRouter);
 apiRouter.use('/notifications', notificationsRouter);
 apiRouter.use('/admin', adminRouter);
+apiRouter.use('/reviews', reviewsRouter);
