@@ -193,7 +193,8 @@ export function mirrorPublicDoctors(items) {
       insurances: (p.insurances || []).map((i) => appInsurerId(i.name)).filter(Boolean),
       education: p.education || [],
       pin: p.practice.kind === 'own' ? p.location : null,
-      position: p.location,                     // where the doctor practises (clinic or own pin), null if not set
+      position: p.location,                     // where the doctor practises (clinic or own pin), else the town centre
+      positionApprox: !!p.locationApprox,       // true: no exact pin yet, shown at the centre of the doctor's town
       ...planningFrom(p.planning),
       // Times already booked (no patient details): the profile and cards compute free slots from them
       busy: (p.busy || []).map((b) => ({ ...b, doctorId: doctor.id, status: 'confirmed' })),

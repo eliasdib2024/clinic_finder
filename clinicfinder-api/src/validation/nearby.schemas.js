@@ -34,6 +34,7 @@ const common = {
 export const nearbyClinicsQuery = z.object({
   ...common,
   type: z.enum(Object.keys(CLINIC_TYPE_IDS), { error: 'Unknown clinic type.' }).optional(),
+  q: z.string().trim().max(100).optional().transform((v) => v || undefined),   // part of the clinic's name
 }).strict().superRefine(pairInLebanon);
 
 // GET /nearby/doctors?lat=33.89&lng=35.50&radiusKm=10&specialtyId=2

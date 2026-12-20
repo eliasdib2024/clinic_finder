@@ -89,6 +89,9 @@ const clinicBody = async (data) => ({
   cityId: await cityIdFor(data.governorate, data.city),
   address: String(data.address || '').trim(),
   phone: data.phone ? normalizeLebanesePhone(data.phone) || data.phone : '',
+  location: data.location ? { latitude: data.location.latitude, longitude: data.location.longitude } : undefined,
+  website: String(data.website || '').trim(),
+  openingHours: String(data.openingHours || '').trim(),
 });
 const clinicFields = { fieldMap: { typeId: 'type', cityId: 'city' } };
 const clinicView = (c) => ({ ...appClinic(c), doctors: c.doctors, createdAt: c.createdAt });

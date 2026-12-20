@@ -170,7 +170,7 @@ export default function FindDoctors({ base = 'patient' }) {
   const sortOptions = SORTS.filter((o) => !o.needsLocation || origin).map((o) => ({ value: o.id, label: o.label }));
   const mapMarkers = (data?.items ?? []).filter((d) => d.position).map((d) => ({
     id: d.id, position: d.position, kind: 'doctor', title: d.name,
-    subtitle: [tx(d.specialty), d.distanceKm != null ? formatDistance(d.distanceKm) : ''].filter(Boolean).join(' · '),
+    subtitle: [tx(d.specialty), d.location?.name, d.distanceKm != null ? formatDistance(d.distanceKm) : '', d.positionApprox ? tx('approximate location (town centre)') : ''].filter(Boolean).join(' · '),
   }));
 
   const body = (

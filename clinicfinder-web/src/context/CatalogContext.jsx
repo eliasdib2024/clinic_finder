@@ -17,6 +17,8 @@ export function CatalogProvider({ children }) {
       // Governorates and their cities: the database's list with the API (Admin → Places), the demo list otherwise
       governorates: catalog.governorates || [...GOVERNORATES],
       citiesOf: (gid) => (catalog.governorates || GOVERNORATES).find((g) => g.id === gid)?.cities ?? [],
+      // The centre of a town (from the database), to open a map there
+      cityCentre: (gid, city) => (catalog.governorates || GOVERNORATES).find((g) => g.id === gid)?.cityCentres?.[city] ?? null,
       governorateName: (gid) => (catalog.governorates || GOVERNORATES).find((g) => g.id === gid)?.name ?? gid,
       specialtyById: by(catalog.specialties), insurerById: by(catalog.insurers), languageById: by(catalog.languages),
       // Display names in the active language (stored values stay as ids).

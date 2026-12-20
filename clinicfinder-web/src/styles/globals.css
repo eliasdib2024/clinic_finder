@@ -856,6 +856,9 @@ html[lang='ar'] .hero h1 { font-size: clamp(38px, 5.2vw, 64px); }
 .near-origin > svg { color: var(--teal-600); }
 .near-filters { display: flex; gap: 10px; flex-wrap: wrap; }
 .near-filters select { min-width: 170px; }
+.near-filters > * { flex: 0 0 auto; width: auto; }
+.near-filters .input-wrap { width: 220px; }
+@media (max-width: 640px) { .near-filters, .near-filters > *, .near-filters .input-wrap { width: 100%; } }
 
 .near-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
 .near-list { max-height: calc(100vh - 200px); overflow-y: auto; padding-inline-end: 4px; }

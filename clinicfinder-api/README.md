@@ -255,7 +255,13 @@ While it is `pending`, the frontend keeps the patient on the "Complete your prof
 
 `GET /lookups` also returns `genders` and `clinics` (imported by `npm run clinics:import`), with the coordinates of every clinic and city.
 
-**Near me** (public): `GET /nearby/clinics?lat=&lng=&radiusKm=&type=` and `GET /nearby/doctors?lat=&lng=&radiusKm=&specialtyId=`
+**Near me** (public): `GET /nearby/clinics?lat=&lng=&radiusKm=&type=&q=` (`q` = part of the clinic's name) and `GET /nearby/doctors?lat=&lng=&radiusKm=&specialtyId=`
+
+**Clinic map pins:** an admin must pin every clinic on the map (`location` in `POST/PUT /admin/clinics`), and may add a website and opening hours.
+Doctors who choose a listed clinic are shown at that pin in every map and distance search. `clinic_osm_id` and
+`clinic_imported_at` stay empty for clinics added by an admin: they only record clinics imported from OpenStreetMap
+(`npm run clinics:import`). A clinic created before pins were required is shown at the centre of its town
+(`locationApprox: true`) until an admin edits it and drops a pin; Admin → Clinics lists these with a "No map pin" badge.
 return the closest places / verified doctors, nearest first, with their distance in km. The position is never stored.
 
 **Find a doctor** (public): `GET /directory/doctors` lists the verified doctors with optional filters (specialty, area, fee,

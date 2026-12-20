@@ -256,7 +256,12 @@ describe('admin', () => {
     await expect(admin.deleteCatalogItem('specialties', 'cardiology')).rejects.toMatchObject({ status: 409 });
     await admin.deleteCatalogItem('specialties', item.id);
     await expect(admin.createClinic({ name: 'X', type: 'nope' })).rejects.toMatchObject({ status: 422 });
-    const c = await admin.createClinic({ name: 'Test Clinic', type: 'private', governorate: 'south', city: 'Tyre', address: 'Main street 1', phone: '07 123 456' });
+    const base = { name: 'Test Clinic', type: 'private', governorate: 'south', city: 'Tyre', address: 'Main street 1', phone: '07 123 456' };
+    // the map pin is required, and must be in Lebanon
+    await expect(admin.createClinic(base)).rejects.toMatchObject({ status: 422, fields: { location: expect.any(String) } });
+    await expect(admin.createClinic({ ...base, location: { latitude: 48.85, longitude: 2.35 } })).rejects.toMatchObject({ status: 422 });
+    const c = await admin.createClinic({ ...base, location: { latitude: 33.2705, longitude: 35.2038 }, website: 'https://tyre.example.lb' });
+    expect(c.location).toEqual({ latitude: 33.2705, longitude: 35.2038 });
     await admin.deleteClinic(c.id);
     await expect(admin.deleteClinic('c_1')).rejects.toMatchObject({ status: 409 });
   });

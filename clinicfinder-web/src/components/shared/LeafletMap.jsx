@@ -26,7 +26,7 @@ const pin = (kind, selected) => L.divIcon({
 
 export function LeafletMap({
   user, accuracy, markers = [], selectedId, onSelect, onMapClick,
-  picker = false, value, onChange, zoom = 13, height = 420, label = 'Map', userLabel = 'You are here', className = '', mapClick,
+  picker = false, value, onChange, center, zoom = 13, height = 420, label = 'Map', userLabel = 'You are here', className = '', mapClick,
 }) {
   const el = useRef(null);
   const map = useRef(null);
@@ -39,8 +39,8 @@ export function LeafletMap({
 
   // Create the map once
   useEffect(() => {
-    const start = value || user || LEBANON_CENTER;
-    const m = L.map(el.current, { zoomControl: true, scrollWheelZoom: true }).setView(ll(start), value || user ? zoom : 9);
+    const start = value || user || center || LEBANON_CENTER;
+    const m = L.map(el.current, { zoomControl: true, scrollWheelZoom: true }).setView(ll(start), value || user ? zoom : center ? 14 : 9);
     L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(m);
     layers.current.markers.addTo(m);
     layers.current.user.addTo(m);
@@ -151,6 +151,12 @@ export function LeafletMap({
       if (!m.getBounds().contains(ll(value))) m.panTo(ll(value));
     }
   }, [picker, value?.latitude, value?.longitude]);
+
+  // A picker with no pin yet follows `center` (e.g. the town chosen in the form), so the pin goes in the right place
+  useEffect(() => {
+    if (!picker || value || !center || !map.current) return;
+    map.current.setView(ll(center), 14);
+  }, [picker, !value, center?.latitude, center?.longitude]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={el} dir="ltr" role="region" aria-label={label} className={`leaflet-host ${className}`} style={{ height }} />;
 }

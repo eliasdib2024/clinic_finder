@@ -380,11 +380,17 @@ GET {{base}}/admin/clinics?q=hamra
 Authorization: Bearer {{adminLogin.response.body.token}}
 
 ### Add a clinic (typeId from clinicTypes in /lookups) – same name in the same city -> 409
+### location (the map pin, inside Lebanon) is required; website and openingHours are optional
 POST {{base}}/admin/clinics
 Authorization: Bearer {{adminLogin.response.body.token}}
 Content-Type: application/json
 
-{ "name": "Verdun Family Clinic", "typeId": 1, "cityId": 3, "address": "Verdun Street 22", "phone": "01 555 666" }
+{ "name": "Verdun Family Clinic", "typeId": 1, "cityId": 3, "address": "Verdun Street 22", "phone": "01 555 666",
+  "location": { "latitude": 33.8796, "longitude": 35.4840 },
+  "website": "https://verdunclinic.example.lb", "openingHours": "Mo-Fr 08:00-18:00; Sa 08:00-13:00" }
+
+### Find a clinic by name on the map
+GET {{base}}/nearby/clinics?lat=33.8796&lng=35.4840&radiusKm=5&q=verdun
 
 ### Catalog with usage counts
 GET {{base}}/admin/catalog

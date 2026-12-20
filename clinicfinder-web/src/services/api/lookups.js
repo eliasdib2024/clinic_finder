@@ -77,7 +77,9 @@ const CLINIC_TYPE_IDS = { 'Private clinic': 'private', 'Medical center': 'medica
 export const appClinic = (c) => ({
   id: `${CLINIC_PREFIX}${c.id}`, apiId: c.id, name: c.name, type: CLINIC_TYPE_IDS[c.type] ?? 'medical-center',
   governorate: appGovernorateId(c.governorate?.name), city: c.city?.name ?? '', address: c.address || '', phone: c.phone || '',
-  location: c.location ?? null,
+  location: c.location ?? null,                          // the clinic's map pin (null for an old clinic without one)
+  website: c.website || '', openingHours: c.openingHours || '',
+  source: c.source ?? (c.osmId ? 'openstreetmap' : 'admin'),
 });
 
 /** App language ids ('ar', 'en'…) → API language ids */
@@ -128,7 +130,8 @@ export async function syncCatalog({ fresh = false } = {}) {
     // (matched by database id, then by name: 'beirut'), so saved filters and profiles still match.
     const govs = L.governorates.map((g) => {
       const old = GOVERNORATES.find((x) => x.apiId === g.id) || GOVERNORATES.find((x) => same(x.name, g.name));
-      return { id: old?.id ?? slugOf(g.name), apiId: g.id, name: g.name, cities: g.cities.map((c) => c.name) };
+      return { id: old?.id ?? slugOf(g.name), apiId: g.id, name: g.name, cities: g.cities.map((c) => c.name),
+        cityCentres: Object.fromEntries(g.cities.filter((c) => c.location).map((c) => [c.name, c.location])) };
     });
     setGovernorates(govs);
     db.catalog.governorates = govs;

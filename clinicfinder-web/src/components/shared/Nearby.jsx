@@ -8,9 +8,10 @@ import { tx } from '../../lib/i18n';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LocateFixed, MapPin, Navigation, Phone, Globe, Clock, Building2, Stethoscope, Hospital, Smile,
-  MapPinOff, Users, ExternalLink, X,
+  MapPinOff, Users, ExternalLink, X, Search,
 } from 'lucide-react';
-import { Button, Select, Badge, EmptyState, ErrorState, SkeletonRows, Skeleton } from '../ui';
+import { Button, Select, Badge, EmptyState, ErrorState, Input, SkeletonRows, Skeleton } from '../ui';
+import { useDebounce } from '../../hooks';
 import { isApiConfigured } from '../../services/http';
 import { loadLookups } from '../../services/api/lookups';
 import { nearbyClinics } from '../../services/api/nearbyApi';
@@ -175,6 +176,7 @@ function ClinicItem({ c, selected, onSelect }) {
         </div>
         <div className="row wrap" style={{ '--gap': '6px', marginTop: 4 }}>
           <Badge tone="slate">{tx(c.type)}</Badge>
+          {c.locationApprox && <Badge tone="amber" title={tx('This clinic has no map pin yet, so it is shown at the centre of its town.')}>{tx('Approximate location')}</Badge>}
           {c.doctors > 0 && <Badge tone="teal" icon={Users}>{tx(c.doctors === 1 ? '1 ClinicFinder doctor' : '{0} ClinicFinder doctors', { 0: c.doctors })}</Badge>}
         </div>
         <p className="small muted near-line"><MapPin aria-hidden />{[c.address, tx(c.city?.name)].filter(Boolean).join(' · ')}</p>
@@ -194,6 +196,8 @@ function ClinicItem({ c, selected, onSelect }) {
 export function NearbyClinics({ origin, setOrigin }) {
   const [radius, setRadius] = useState(10);
   const [type, setType] = useState('');
+  const [name, setName] = useState('');
+  const q = useDebounce(name.trim(), 300);   // part of the clinic's name, searched in the database
   const [selectedId, setSelectedId] = useState(null);
   const [state, setState] = useState({ loading: false, error: null, data: null });
   const listRef = useRef(null);
@@ -202,15 +206,16 @@ export function NearbyClinics({ origin, setOrigin }) {
     if (!origin) return;
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const data = await nearbyClinics({ latitude: origin.latitude, longitude: origin.longitude, radiusKm: radius, type: type || undefined });
+      const data = await nearbyClinics({ latitude: origin.latitude, longitude: origin.longitude, radiusKm: radius, type: type || undefined, q: q || undefined });
       setState({ loading: false, error: null, data });
     } catch (error) { setState({ loading: false, error, data: null }); }
-  }, [origin, radius, type]);
+  }, [origin, radius, type, q]);
   useEffect(() => { search(); setSelectedId(null); }, [search]);
 
   const items = state.data?.items ?? [];
   const markers = useMemo(() => items.map((x) => ({
-    id: x.id, position: x.location, kind: TYPE_KIND[x.type] || 'clinic', title: x.name, subtitle: `${tx(x.type)} · ${formatDistance(x.distanceKm)}`,
+    id: x.id, position: x.location, kind: TYPE_KIND[x.type] || 'clinic', title: x.name,
+    subtitle: [tx(x.type), formatDistance(x.distanceKm), x.doctors ? tx(x.doctors === 1 ? '1 doctor on ClinicFinder' : '{0} doctors on ClinicFinder', { 0: x.doctors }) : '', x.locationApprox ? tx('approximate location (town centre)') : ''].filter(Boolean).join(' · '),
   })), [items]);
   const nextRadius = RADII.find((r) => r > radius);
   const select = (id) => {
@@ -232,6 +237,7 @@ export function NearbyClinics({ origin, setOrigin }) {
           {state.loading && !data ? tx('Searching…') : data ? tx(data.total === 1 ? '1 place within {0} km' : '{1} places within {0} km', { 0: radius, 1: data.total }) : ''}
         </p>
         <div className="near-filters">
+          <Input icon={Search} type="search" value={name} onChange={(e) => setName(e.target.value)} placeholder={tx('Clinic name')} aria-label={tx('Search by clinic name')} style={{ minWidth: 180 }} />
           <Select aria-label={tx('Type of place')} value={type} onChange={(e) => setType(e.target.value)} options={CLINIC_TYPES.map((t) => ({ value: t.value, label: tx(t.label) }))} />
           <Select aria-label={tx('Distance')} value={String(radius)} onChange={(e) => setRadius(Number(e.target.value))} options={RADII.map((r) => ({ value: String(r), label: tx('Within {0} km', { 0: r }) }))} />
         </div>
@@ -244,7 +250,7 @@ export function NearbyClinics({ origin, setOrigin }) {
               <div className="panel">
                 <EmptyState icon={Building2} title={tx('No places found in this area')}
                   action={nextRadius && <Button variant="secondary" onClick={() => setRadius(nextRadius)}>{tx('Search within {0} km', { 0: nextRadius })}</Button>}>
-                  {tx('Try a wider distance or another type of place.')}
+                  {q ? tx('No place named “{0}” within this distance. Try a wider distance.', { 0: q }) : tx('Try a wider distance or another type of place.')}
                 </EmptyState>
               </div>
             ) : (

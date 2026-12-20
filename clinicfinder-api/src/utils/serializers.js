@@ -106,6 +106,18 @@ export const page = (items, total, { page, pageSize }) => ({
 // `position` is where the doctor practises: their listed clinic, or the pin of their own practice.
 export const positionOf = (d) => point(d.clinic ? d.clinic.latitude : d.latitude, d.clinic ? d.clinic.longitude : d.longitude);
 
+/**
+ * Where to show a doctor on a map: the clinic's or practice's exact pin, or – when there is none yet –
+ * the centre of their town, flagged approx so the website can say "approximate location".
+ */
+export function placeOf(d) {
+  const exact = positionOf(d);
+  if (exact) return { location: exact, approx: false };
+  const town = d.clinic?.city ?? d.city;
+  const centre = town ? point(town.latitude, town.longitude) : null;
+  return { location: centre, approx: !!centre };
+}
+
 export function toPublicDoctorDto(d, { distanceKm, distanceApprox = false, busy, nextAvailable } = {}) {
   const city = d.clinic?.city ?? d.city;
   return {
@@ -126,7 +138,8 @@ export function toPublicDoctorDto(d, { distanceKm, distanceApprox = false, busy,
     practice: d.clinic
       ? { kind: 'clinic', clinicId: d.clinic.id, name: d.clinic.name, address: d.clinic.address || null, phone: d.clinic.phone, type: d.clinic.clinicType?.desc ?? null }
       : { kind: 'own', clinicId: null, name: d.practiceName, address: d.practiceAddress || null, phone: d.practicePhone, type: null },
-    location: positionOf(d),            // null when the doctor has not set where they practise yet
+    location: placeOf(d).location,      // the clinic's / practice's pin, else the centre of the doctor's town
+    locationApprox: placeOf(d).approx,  // true: no exact pin yet, the town centre is shown instead
     distanceKm: distanceKm ?? null,     // only when the request gave a position
     distanceApprox: distanceKm != null && distanceApprox,   // true: measured to the centre of the doctor's town (no exact location yet)
     city: ref(city),

@@ -57,6 +57,13 @@ test('admin creates a clinic with validation', async ({ page }) => {
   await dialog.getByLabel('Street address').fill('Port road, Bldg 7');
   await dialog.getByLabel('Phone').fill('07 345 678');
   await dialog.getByRole('button', { name: 'Create clinic' }).click();
+  // the map pin is required
+  await expect(dialog.getByText('Pin the clinic on the map.')).toBeVisible();
+  const map = dialog.getByRole('region', { name: 'Clinic location' });
+  await expect(map.locator('.leaflet-map-pane')).toBeAttached();
+  await map.click();   // centre of the map: inside Lebanon
+  await expect(dialog.getByTestId('clinic-coords')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create clinic' }).click();
   await toast(page, 'Clinic created');
   await expect(page.getByRole('cell', { name: /Harbour Family Clinic/ }).first()).toBeVisible();
 });

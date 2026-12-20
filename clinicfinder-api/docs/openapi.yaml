@@ -66,8 +66,9 @@ paths:
       tags: [Nearby]
       summary: Real clinics, hospitals and dental clinics near a point, nearest first
       description: |
-        Places imported from OpenStreetMap (`npm run clinics:import`), so the data is © OpenStreetMap contributors (ODbL)
-        and must be credited where it is shown. The position is only used to answer – it is never stored.
+        Clinics added by admins (with their map pin) and places imported from OpenStreetMap (`npm run clinics:import`;
+        that data is © OpenStreetMap contributors (ODbL) and must be credited where it is shown). A clinic without a map pin
+        yet is placed at the centre of its town, with `locationApprox: true`. The position is only used to answer – it is never stored.
       security: []
       parameters:
         - $ref: "#/components/parameters/Lat"
@@ -75,6 +76,7 @@ paths:
         - $ref: "#/components/parameters/RadiusKm"
         - $ref: "#/components/parameters/NearbyLimit"
         - { name: type, in: query, schema: { type: string, enum: [hospital, medical-center, private, polyclinic, dental] }, description: "private = doctors' offices" }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: Part of the clinic's name (case-insensitive) }
       responses:
         "200":
           description: Places inside the radius, nearest first (`total` counts all of them, `items` holds the first `limit`)
@@ -85,8 +87,8 @@ paths:
       tags: [Nearby]
       summary: Verified doctors near a point, nearest first
       description: |
-        Only approved doctors with an active account and a confirmed email. A doctor is placed at their listed clinic,
-        or at the pin of their own practice (doctors without either are not listed).
+        Only approved doctors with an active account and a confirmed email. A doctor is placed at their listed clinic's pin,
+        or at the pin of their own practice; without a pin, at the centre of their town (`locationApprox: true`).
       security: []
       parameters:
         - $ref: "#/components/parameters/Lat"
@@ -1781,6 +1783,7 @@ components:
               website: { type: [string, "null"] }
               openingHours: { type: [string, "null"], description: "OpenStreetMap opening_hours syntax, examples: [\"Mo-Fr 08:00-17:00\", \"24/7\"]" }
               location: { $ref: "#/components/schemas/Point" }
+              locationApprox: { type: boolean, description: "true: the clinic has no map pin yet, this is its town centre" }
               distanceKm: { type: number, examples: [0.46] }
               city: { $ref: "#/components/schemas/Ref" }
               governorate: { $ref: "#/components/schemas/Ref" }
@@ -1827,7 +1830,8 @@ components:
             address: { type: [string, "null"] }
             phone: { type: [string, "null"] }
             type: { type: [string, "null"], description: Clinic type (listed clinic only) }
-        location: { description: Where the doctor practises; null when not set yet, oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        location: { description: "Where the doctor practises: the clinic's or own practice's pin, else the town centre", oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        locationApprox: { type: boolean, description: "true: no exact pin yet, `location` is the centre of the doctor's town" }
         distanceKm: { type: [number, "null"], description: Only when a position was sent }
         distanceApprox: { type: boolean, description: true when measured to the centre of the doctor's town }
         city: { $ref: "#/components/schemas/Ref" }
@@ -2080,15 +2084,18 @@ components:
         address: { type: string }
         phone: { type: [string, "null"] }
         website: { type: [string, "null"] }
-        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        openingHours: { type: [string, "null"], description: OpenStreetMap opening_hours syntax }
+        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }], description: "The map pin (null only for an older clinic created before pins were required)" }
         osmId: { type: [string, "null"], description: Set for clinics imported from OpenStreetMap }
+        importedAt: { type: [string, "null"], format: date-time, description: When it was imported from OpenStreetMap; null for clinics added by an admin }
+        source: { type: string, enum: [admin, openstreetmap] }
         city: { $ref: "#/components/schemas/Ref" }
         governorate: { $ref: "#/components/schemas/Ref" }
         doctors: { type: integer }
         createdAt: { type: string, format: date-time }
     ClinicInput:
       type: object
-      required: [name, typeId, cityId, address]
+      required: [name, typeId, cityId, address, location]
       additionalProperties: false
       properties:
         name: { type: string, minLength: 3, maxLength: 150 }
@@ -2096,7 +2103,9 @@ components:
         cityId: { type: integer }
         address: { type: string, minLength: 5, maxLength: 255 }
         phone: { type: string, description: "Lebanese number; optional" }
-        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        location: { $ref: "#/components/schemas/Point", description: "Required: the clinic's map pin (inside Lebanon). Its doctors are shown here on the maps." }
+        website: { type: string, maxLength: 255, description: "Optional; http:// or https://" }
+        openingHours: { type: string, maxLength: 255, description: "Optional, OpenStreetMap syntax, e.g. Mo-Fr 08:00-18:00; Sa 08:00-13:00" }
     PlaceUsage:
       type: object
       properties: { doctors: { type: integer }, clinics: { type: integer }, patients: { type: integer } }

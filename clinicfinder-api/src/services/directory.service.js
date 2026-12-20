@@ -2,7 +2,7 @@
 import { notFound } from '../errors/http-error.js';
 import * as directoryRepository from '../repositories/directory.repository.js';
 import { distanceKm } from '../utils/geo.js';
-import { toPublicDoctorDto, positionOf } from '../utils/serializers.js';
+import { toPublicDoctorDto, placeOf } from '../utils/serializers.js';
 import { busyFor, enginePlan, planOf } from './schedule.service.js';
 import { nextAvailable } from '../utils/slots.js';
 
@@ -12,10 +12,9 @@ export async function searchDoctors({ lat, lng, withinKm, ...filters }) {
   const rows = await directoryRepository.findDoctors(filters);
   const centre = lat !== undefined ? { latitude: lat, longitude: lng } : null;
   let items = rows.map((d) => {
-    const pos = positionOf(d);
-    // No exact location yet (own practice without a pin): measure to the centre of the doctor's town instead
-    const town = !pos && d.city?.latitude != null ? { latitude: d.city.latitude, longitude: d.city.longitude } : null;
-    return { d, km: centre && (pos || town) ? distanceKm(centre, pos || town) : null, approx: !pos };
+    // No exact pin yet (own practice, or a clinic without a map position): measured to the centre of the town
+    const { location, approx } = placeOf(d);
+    return { d, km: centre && location ? distanceKm(centre, location) : null, approx };
   });
   if (centre && withinKm !== undefined) items = items.filter(({ km }) => km !== null && km <= withinKm);
   // With a position: nearest first, doctors without a location last

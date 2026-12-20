@@ -22,7 +22,11 @@ export const clinicBody = z.object({
   cityId: id,
   address: z.string({ error: 'Enter the street address.' }).trim().min(5, 'Enter the street address.').max(255),
   phone: optionalPhone,
-  location: lebanonPoint.nullable().optional(),
+  // Where the clinic is: required, so the clinic and its doctors appear on the maps and in distance searches
+  location: lebanonPoint,
+  website: z.string().trim().max(255, 'Keep it under 255 characters.').optional().default('')
+    .refine((v) => !v || /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v), 'Enter a web address starting with http:// or https://'),
+  openingHours: z.string().trim().max(255, 'Keep it under 255 characters.').optional().default(''),
 }).strict();
 
 export const catalogKindParams = z.object({ kind: z.enum(['specialties', 'insurances', 'languages', 'medications'], { error: 'Unknown catalog.' }) });

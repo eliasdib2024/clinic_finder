@@ -73,7 +73,8 @@ const CLINIC_INCLUDE = { clinicType: true, city: { include: { governorate: true 
 
 export const toClinicDto = (c) => ({
   id: c.id, name: c.name, type: c.clinicType.desc, typeId: c.clinicTypeId, address: c.address, phone: c.phone,
-  website: c.website, location: point(c.latitude, c.longitude), osmId: c.osmId,
+  website: c.website, openingHours: c.openingHours, location: point(c.latitude, c.longitude), osmId: c.osmId,
+  source: c.osmId ? 'openstreetmap' : 'admin', importedAt: c.importedAt,
   city: { id: c.city.id, name: c.city.name }, governorate: { id: c.city.governorate.id, name: c.city.governorate.name },
   doctors: c._count.doctors, createdAt: c.createdAt,
 });
@@ -98,9 +99,11 @@ async function checkClinic(data, id) {
   if (twin) throw conflict('A clinic with this name already exists in this city.', [{ field: 'name', message: 'A clinic with this name already exists in this city.' }]);
 }
 
+// An admin's clinic: osm_id and imported_at stay empty – they only describe clinics imported from OpenStreetMap
 const clinicData = (d) => ({
   name: d.name, clinicTypeId: d.typeId, cityId: d.cityId, address: d.address, phone: d.phone || null,
-  ...(d.location !== undefined && { latitude: d.location?.latitude ?? null, longitude: d.location?.longitude ?? null }),
+  latitude: d.location.latitude, longitude: d.location.longitude,
+  website: d.website || null, openingHours: d.openingHours || null,
 });
 
 export async function createClinic(data) {

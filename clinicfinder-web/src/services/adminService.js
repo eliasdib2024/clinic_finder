@@ -1,3 +1,4 @@
+import { inLebanon } from '../lib/geo';
 import { tx } from '../lib/i18n';
 // Administration: platform stats, verification, users, clinics and catalog.
 import { ApiError, request, requireUser, newId, notify, logActivity, getDb } from './db';
@@ -236,6 +237,8 @@ export const updateCity = (id, data) => (isApiConfigured() ? adminApi.updateCity
 export const deleteCity = (id) => (isApiConfigured() ? adminApi.deleteCity(id) : Promise.reject(NEEDS_SERVER()));
 
 // ---------------- clinics ----------------
+const clinicExtras = (d) => ({ location: d.location ? { latitude: d.location.latitude, longitude: d.location.longitude } : null, website: String(d.website || '').trim(), openingHours: String(d.openingHours || '').trim() });
+
 function validateClinic(db, c, id, { uniqueName = true } = {}) {
   const errors = {};
   if (required(c.name) || c.name.trim().length < 3) errors.name = tx('Enter the clinic name (3+ characters).');
@@ -246,6 +249,9 @@ function validateClinic(db, c, id, { uniqueName = true } = {}) {
   if (required(c.address) || c.address.trim().length < 5) errors.address = tx('Enter the street address.');
   const ph = lebanesePhone(c.phone);
   if (ph) errors.phone = ph;
+  // The map pin is required: without it the clinic and its doctors can't be shown on the maps
+  if (!c.location || !inLebanon(c.location)) errors.location = tx(c.location ? 'This position is outside Lebanon' : 'Pin the clinic on the map.');
+  if (c.website && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(String(c.website).trim())) errors.website = tx('Enter a web address starting with http:// or https://');
   if (Object.keys(errors).length) throw new ApiError(tx('Please fix the highlighted fields.'), 422, errors);
 }
 
@@ -266,7 +272,7 @@ export async function createClinic(data) {
   return request((db) => {
     admin(db);
     validateClinic(db, data);
-    const c = { id: newId('c'), name: data.name.trim(), type: data.type, governorate: data.governorate, city: data.city, address: data.address.trim(), phone: normalizeLebanesePhone(data.phone), createdAt: new Date().toISOString() };
+    const c = { id: newId('c'), name: data.name.trim(), type: data.type, governorate: data.governorate, city: data.city, address: data.address.trim(), phone: normalizeLebanesePhone(data.phone), ...clinicExtras(data), createdAt: new Date().toISOString() };
     db.clinics.push(c);
     logActivity(db, 'Clinic “{0}” was created', 'clinic', {
       0: c.name
@@ -285,7 +291,7 @@ export async function updateClinic(id, data) {
     const c = db.clinics.find((x) => x.id === id);
     if (!c) throw new ApiError(tx('Clinic not found.'), 404);
     validateClinic(db, data, id);
-    Object.assign(c, { name: data.name.trim(), type: data.type, governorate: data.governorate, city: data.city, address: data.address.trim(), phone: normalizeLebanesePhone(data.phone) });
+    Object.assign(c, { name: data.name.trim(), type: data.type, governorate: data.governorate, city: data.city, address: data.address.trim(), phone: normalizeLebanesePhone(data.phone), ...clinicExtras(data) });
     db.doctors.filter((d) => d.clinicId === id).forEach((d) => { d.governorate = c.governorate; d.city = c.city; });
     logActivity(db, 'Clinic “{0}” was updated', 'clinic', {
       0: c.name

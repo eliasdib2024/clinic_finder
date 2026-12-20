@@ -12,8 +12,8 @@ async function get(path, params) {
 }
 
 /** Real clinics, hospitals and dental clinics (OpenStreetMap), nearest first. type: 'hospital' | 'medical-center' | 'private' | 'polyclinic' | 'dental' */
-export const nearbyClinics = ({ latitude, longitude, radiusKm, type, limit = 100 }) =>
-  get('/nearby/clinics', { lat: latitude, lng: longitude, radiusKm, type, limit });
+export const nearbyClinics = ({ latitude, longitude, radiusKm, type, q, limit = 100 }) =>
+  get('/nearby/clinics', { lat: latitude, lng: longitude, radiusKm, type, q, limit });
 
 /** Verified ClinicFinder doctors, nearest first. specialtyId is the database id (from /lookups). */
 export const nearbyDoctors = ({ latitude, longitude, radiusKm, specialtyId, limit = 100 }) =>

@@ -1,26 +1,39 @@
 import { tx } from '../../lib/i18n';
-import { useState } from 'react';
-import { Building2, Plus, Pencil, Trash2, Search, Phone, MapPin } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, Modal, Select, SkeletonRows } from '../../components/ui';
+import { lazy, Suspense, useState } from 'react';
+import { Building2, Plus, Pencil, Trash2, Search, Phone, MapPin, MapPinOff, LocateFixed } from 'lucide-react';
+import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, SkeletonRows } from '../../components/ui';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listClinics, createClinic, updateClinic, deleteClinic } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { CLINIC_TYPES } from '../../lib/constants';
 import { lebanesePhone, formatLebanesePhone } from '../../lib/validators';
+import { getCurrentPosition, inLebanon } from '../../lib/geo';
 
-const EMPTY = { name: '', type: 'medical-center', governorate: '', city: '', address: '', phone: '' };
+const LeafletMap = lazy(() => import('../../components/shared/LeafletMap'));
+const MapBox = (props) => <Suspense fallback={<Skeleton h={props.height ?? 260} r={16} />}><LeafletMap {...props} /></Suspense>;
+const validUrl = (v) => !v || /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v.trim());
+
+const EMPTY = { name: '', type: 'medical-center', governorate: '', city: '', address: '', phone: '', location: null, website: '', openingHours: '' };
 
 function ClinicForm({ open, initial, onClose, onSaved }) {
-  const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
+  const { governorates: GOVERNORATES, citiesOf, cityCentre } = useCatalog();   // governorates and cities from the database (Admin → Places)
   const toast = useToast();
   const [v, setV] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [lastOpen, setLastOpen] = useState(false);
-  if (open && !lastOpen) { setLastOpen(true); setV(initial ? { ...initial, phone: formatLebanesePhone(initial.phone) } : EMPTY); setErrors({}); }
+  if (open && !lastOpen) { setLastOpen(true); setV(initial ? { ...EMPTY, ...initial, phone: formatLebanesePhone(initial.phone) } : EMPTY); setErrors({}); }
   if (!open && lastOpen) setLastOpen(false);
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value, ...(k === 'governorate' ? { city: '' } : {}) })); setErrors((s) => ({ ...s, [k]: '' })); };
+  const setPin = (p) => {
+    if (!inLebanon(p)) { toast.error(tx('This position is outside Lebanon')); return; }
+    setV((s) => ({ ...s, location: { latitude: +p.latitude.toFixed(6), longitude: +p.longitude.toFixed(6) } }));
+    setErrors((s) => ({ ...s, location: '' }));
+  };
+  const pinHere = async () => {
+    try { setPin(await getCurrentPosition()); } catch (err) { toast.error(tx('Couldn’t get your location'), { body: err.message }); }
+  };
   const save = async (e) => {
     e?.preventDefault();
     const errs = {};
@@ -29,6 +42,8 @@ function ClinicForm({ open, initial, onClose, onSaved }) {
     if (!v.city) errs.city = 'Choose a city.';
     if (v.address.trim().length < 5) errs.address = 'Enter the street address.';
     if (lebanesePhone(v.phone)) errs.phone = lebanesePhone(v.phone);
+    if (!v.location) errs.location = 'Pin the clinic on the map.';
+    if (!validUrl(v.website)) errs.website = 'Enter a web address starting with http:// or https://';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
@@ -50,6 +65,26 @@ function ClinicForm({ open, initial, onClose, onSaved }) {
         </div>
         <Field label={tx('Street address')} error={errors.address} required><Input value={v.address} onChange={set('address')} placeholder={tx('Street, building, floor')} /></Field>
         <Field label={tx('Phone')} error={errors.phone} required hint={tx('Lebanese landline or mobile')}><Input type="tel" value={v.phone} onChange={set('phone')} placeholder="01 234 567" /></Field>
+        <div className="stack" style={{ '--gap': '8px' }}>
+          <div className="row between wrap" style={{ '--gap': '8px' }}>
+            <div>
+              <div className="strong small">{tx('Location on the map')}<span aria-hidden="true" style={{ color: 'var(--rose)' }}> *</span></div>
+              <div className="tiny muted">{v.location ? tx('Patients see this clinic and its doctors here on the maps. Drag the pin to adjust it.') : tx('Tap the map where the clinic is. Choose the city first to zoom there.')}</div>
+            </div>
+            <div className="row" style={{ '--gap': '6px' }}>
+              <Button size="sm" variant="secondary" icon={LocateFixed} onClick={pinHere}>{tx('I’m at the clinic')}</Button>
+              {v.location && <Button size="sm" variant="ghost" icon={MapPinOff} onClick={() => setV((s) => ({ ...s, location: null }))}>{tx('Remove pin')}</Button>}
+            </div>
+          </div>
+          <MapBox picker value={v.location} onChange={setPin} center={cityCentre(v.governorate, v.city)} height={260} zoom={16} label={tx('Clinic location')} />
+          {v.location
+            ? <p className="tiny muted" dir="ltr" style={{ margin: 0 }} data-testid="clinic-coords">{v.location.latitude.toFixed(5)}, {v.location.longitude.toFixed(5)}</p>
+            : errors.location && <p className="field-error small" role="alert" style={{ margin: 0 }}>{tx(errors.location)}</p>}
+        </div>
+        <div className="grid grid-2" style={{ '--gap': '14px' }}>
+          <Field label={tx('Website')} error={tx(errors.website)}><Input type="url" value={v.website} onChange={set('website')} placeholder="https://" dir="ltr" /></Field>
+          <Field label={tx('Opening hours')} error={errors.openingHours} hint={tx('e.g. Mo-Fr 08:00-18:00; Sa 08:00-13:00 or 24/7')}><Input value={v.openingHours} onChange={set('openingHours')} dir="ltr" /></Field>
+        </div>
         <button type="submit" hidden />
       </form>
     </Modal>
@@ -63,12 +98,14 @@ export default function AdminClinics() {
   const { reload: reloadCatalog } = useCatalog();
   const [q, setQ] = useState('');
   const [gov, setGov] = useState('');
+  const [pinless, setPinless] = useState(false);
   const dq = useDebounce(q, 200);
   const [form, setForm] = useState(null); // { initial }
   const [del, setDel] = useState(null);
   const { data, loading, error, reload } = useAsync(() => listClinics(), []);
   const refresh = () => { reload(); reloadCatalog().catch(() => {}); };
-  const items = (data || []).filter((c) => (!gov || c.governorate === gov) && (!dq || [c.name, c.city, c.address].some((x) => x.toLowerCase().includes(dq.toLowerCase()))));
+  const missing = (data || []).filter((c) => !c.location).length;
+  const items = (data || []).filter((c) => (!gov || c.governorate === gov) && (!pinless || !c.location) && (!dq || [c.name, c.city, c.address].some((x) => x.toLowerCase().includes(dq.toLowerCase()))));
 
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
@@ -79,6 +116,7 @@ export default function AdminClinics() {
       <div className="row wrap" style={{ '--gap': '10px' }}>
         <div className="grow" style={{ minWidth: 220, maxWidth: 420 }}><Input icon={Search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search name, city or address')} aria-label={tx('Search clinics')} /></div>
         <Select aria-label={tx('Governorate')} value={gov} onChange={(e) => setGov(e.target.value)} placeholder={tx('All governorates')} options={GOVERNORATES} style={{ width: 210 }} />
+        {(missing > 0 || pinless) && <Button size="sm" variant={pinless ? 'primary' : 'secondary'} icon={MapPinOff} onClick={() => setPinless((x) => !x)} aria-pressed={pinless}>{tx(missing === 1 ? '1 clinic without a map pin' : '{0} clinics without a map pin', { 0: missing })}</Button>}
       </div>
       <section className="panel panel-flush">
         {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
@@ -92,7 +130,7 @@ export default function AdminClinics() {
                   <tr key={c.id}>
                     <td className="cell-main"><span className="row" style={{ '--gap': '10px' }}><span className="kpi-ic tone-blue" style={{ width: 34, height: 34 }}><Building2 size={16} aria-hidden /></span><span><span className="strong" style={{ display: 'block' }}><bdi>{c.name}</bdi></span><span className="tiny muted"><bdi>{c.address}</bdi></span></span></span></td>
                     <td data-label="Type"><Badge tone="slate">{tx(CLINIC_TYPES.find((t) => t.id === c.type)?.name)}</Badge></td>
-                    <td data-label="Location"><span className="row" style={{ '--gap': '6px' }}><MapPin size={14} className="muted" />{tx(c.city)}, {tx(governorateName(c.governorate))}</span></td>
+                    <td data-label="Location"><span className="row wrap" style={{ '--gap': '6px' }}><MapPin size={14} className="muted" />{tx(c.city)}, {tx(governorateName(c.governorate))}{!c.location && <Badge tone="amber" title={tx('Not on the map yet: edit the clinic to pin it.')}>{tx('No map pin')}</Badge>}</span></td>
                     <td data-label="Phone" className="nowrap"><span className="row" style={{ '--gap': '6px' }}><Phone size={14} className="muted" />{formatLebanesePhone(c.phone)}</span></td>
                     <td data-label="Doctors" className="tnum">{c.doctors}</td>
                     <td data-label="">
