@@ -1741,4 +1741,17 @@ export default {
   "You can rate a doctor after a completed visit with them.": "Vous pourrez noter un médecin après une consultation terminée avec lui.",
   "Keep your review under 1,000 characters.": "Votre avis doit faire moins de 1 000 caractères.",
   "Say why the review is hidden (at least 5 characters).": "Indiquez pourquoi l’avis est masqué (au moins 5 caractères).",
+  // Terms & privacy
+  "Last updated: {0}": "Dernière mise à jour : {0}",
+  "Print": "Imprimer",
+  "On this page": "Sur cette page",
+  "See also how we handle your data in the": "Voir aussi comment nous traitons vos données dans la",
+  "See also the rules for using ClinicFinder in the": "Voir aussi les règles d’utilisation de ClinicFinder dans les",
+  "I agree to the": "J’accepte les",
+  "terms of use": "conditions d’utilisation",
+  "and the": "et la",
+  "privacy policy": "politique de confidentialité",
+  ", and confirm my license details are accurate.": ", et je confirme que les informations de ma licence sont exactes.",
+  "Terms of use": "Conditions d’utilisation",
+  "Privacy policy": "Politique de confidentialité",
 };

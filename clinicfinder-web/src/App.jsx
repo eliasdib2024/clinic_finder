@@ -7,6 +7,7 @@ import { DashboardLayout } from './components/layout/DashboardLayout';
 
 // Each area is code-split so users only download their own interface.
 const Landing = lazy(() => import('./pages/public/Landing'));
+const Legal = lazy(() => import('./pages/public/Legal'));
 const VerifyPrescription = lazy(() => import('./pages/public/VerifyPrescription'));
 const NotFound = lazy(() => import('./pages/common/NotFound'));
 const FindDoctors = lazy(() => import('./pages/common/FindDoctors'));
@@ -51,6 +52,8 @@ export default function App() {
         <Route path="near-me" element={<Navigate to="/find?tab=clinics" replace />} />{/* merged into Find a doctor */}
         <Route path="doctors/:id" element={<DoctorProfile base="public" />} />
         <Route path="verify" element={<VerifyPrescription />} />
+        <Route path="terms" element={<Legal doc="terms" />} />
+        <Route path="privacy" element={<Legal doc="privacy" />} />
         <Route path="verify/:code" element={<VerifyPrescription />} />
       </Route>
 

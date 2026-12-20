@@ -123,7 +123,14 @@ export default function Signup() {
             )}
             {(role === 'patient' || step === 1) && (
               <Field error={errors.acceptTerms}>
-                <Checkbox checked={v.acceptTerms} onChange={set('acceptTerms')} label={<>{role === 'doctor' ? tx('I agree to the terms of use and privacy policy, and confirm my license details are accurate.') : tx('I agree to the terms of use and privacy policy.')}.</>} />
+                <Checkbox checked={v.acceptTerms} onChange={set('acceptTerms')} label={(
+                  <>
+                    {tx('I agree to the')}{' '}
+                    <Link to="/terms" target="_blank" rel="noopener">{tx('terms of use')}</Link>{' '}{tx('and the')}{' '}
+                    <Link to="/privacy" target="_blank" rel="noopener">{tx('privacy policy')}</Link>
+                    {role === 'doctor' ? tx(', and confirm my license details are accurate.') : '.'}
+                  </>
+                )} />
               </Field>
             )}
             {formError && <div className="banner danger" role="alert">{formError}</div>}

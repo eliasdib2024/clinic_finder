@@ -87,9 +87,11 @@ export function PublicLayout() {
             <div><h4>{tx('Contact')}</h4><ul><li><a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL_DISPLAY}</a></li><li><a href="tel:+9611456789">+961 1 456 789</a></li><li><span className="muted small">{tx('Achrafieh, Beirut')}</span></li></ul></div>
           </div>
           <div className="footer-bottom">
-            <span>{tx(
-              '© 2026 ClinicFinder. Demo build — all doctors, clinics and patients are fictional.'
-            )}</span>
+            <span className="row wrap" style={{ '--gap': '6px 16px' }}>
+              <span>© 2026 ClinicFinder</span>
+              <Link to="/terms">{tx('Terms of use')}</Link>
+              <Link to="/privacy">{tx('Privacy policy')}</Link>
+            </span>
             <span>{tx('For medical emergencies, call 140 (Lebanese Red Cross).')}</span>
           </div>
         </div>

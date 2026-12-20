@@ -1741,4 +1741,17 @@ export default {
   "You can rate a doctor after a completed visit with them.": "يمكنك تقييم الطبيب بعد زيارة مكتملة معه.",
   "Keep your review under 1,000 characters.": "اجعل تقييمك أقل من 1000 حرف.",
   "Say why the review is hidden (at least 5 characters).": "اذكر سبب إخفاء التقييم (5 أحرف على الأقل).",
+  // Terms & privacy
+  "Last updated: {0}": "آخر تحديث: {0}",
+  "Print": "طباعة",
+  "On this page": "في هذه الصفحة",
+  "See also how we handle your data in the": "اطّلع أيضًا على كيفية تعاملنا مع بياناتك في",
+  "See also the rules for using ClinicFinder in the": "اطّلع أيضًا على قواعد استخدام ClinicFinder في",
+  "I agree to the": "أوافق على",
+  "terms of use": "شروط الاستخدام",
+  "and the": "و",
+  "privacy policy": "سياسة الخصوصية",
+  ", and confirm my license details are accurate.": "، وأؤكّد صحّة بيانات ترخيصي.",
+  "Terms of use": "شروط الاستخدام",
+  "Privacy policy": "سياسة الخصوصية",
 };
