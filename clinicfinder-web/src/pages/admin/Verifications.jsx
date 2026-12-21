@@ -79,7 +79,7 @@ export default function AdminVerifications() {
             </div>
             <dl className="kv">
               <dt><span className="row" style={{ '--gap': '6px' }}><Mail size={14} />{tx('Email')}</span></dt><dd>{review.email}</dd>
-              <dt><span className="row" style={{ '--gap': '6px' }}><Phone size={14} />{tx('Phone')}</span></dt><dd>{formatLebanesePhone(review.phone)}</dd>
+              <dt><span className="row" style={{ '--gap': '6px' }}><Phone size={14} />{tx('Phone')}</span></dt><dd><bdi dir="ltr">{formatLebanesePhone(review.phone)}</bdi></dd>
               <dt>{tx('Location')}</dt><dd><bdi>{review.location.name}</bdi><div className="small muted">{review.location.address ? <><bdi>{review.location.address}</bdi>, </> : ''}{tx(review.city)}, {review.governorateName}</div></dd>
               <dt>{tx('Experience')}</dt><dd>{review.experience}{' '}{tx('years')}</dd>
               <dt>{tx('Fee')}</dt><dd>{currency(review.fee)}</dd>

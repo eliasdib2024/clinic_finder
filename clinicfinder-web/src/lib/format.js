@@ -4,8 +4,19 @@ import { getLang } from './i18n';
 export const currency = (n, cur = 'USD') =>
   new Intl.NumberFormat(getLang() === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(Number(n) || 0);
 
+// A doctor's title, in Latin ("Dr. ") or Arabic script ("د. ", "دكتور", "الدكتورة"…). Same rule as the API
+// (clinicfinder-api/src/utils/doctor-title.js): a name that already has one keeps it, an Arabic name gets "د. ".
+const DOCTOR_TITLE = /^(?:dr\.?\s+|د\.\s*|(?:ال)?دكتور(?:ة)?\s+)/i;
+export const hasDoctorTitle = (name = '') => DOCTOR_TITLE.test(name.trim());
+export const stripDoctorTitle = (name = '') => name.trim().replace(DOCTOR_TITLE, '');
+export const withDoctorTitle = (name = '') => {
+  const n = name.trim();
+  if (!n || hasDoctorTitle(n)) return n;
+  return /^[\u0600-\u06FF]/.test(n) ? `د. ${n}` : `Dr. ${n}`;
+};
+
 export const initials = (name = '') =>
-  name.replace(/^Dr\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+  stripDoctorTitle(name).split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

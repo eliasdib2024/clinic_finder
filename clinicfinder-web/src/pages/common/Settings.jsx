@@ -1,7 +1,7 @@
 import { getLocale, tx } from '../../lib/i18n';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { initials } from '../../lib/format';
+import { initials, withDoctorTitle, stripDoctorTitle } from '../../lib/format';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UserRound, HeartPulse, Lock, Bell, Globe, ShieldAlert, Mail, Phone, LogOut, Trash2, RotateCcw, X, Plus } from 'lucide-react';
 import { Avatar, Badge, Button, Checkbox, ConfirmDialog, Field, Input, PasswordInput, PasswordStrength, Select, Switch, Tabs, Modal } from '../../components/ui';
@@ -34,8 +34,8 @@ const pieces = (str) => (JOINING.test(str) ? str.split(/( )/).filter(Boolean) : 
 
 function LiveNamePreview({ name, savedName, hueKey, prefix, meta }) {
   const base = name.replace(/^\s+/, '');
-  // Same rule as the server: "Dr." is added unless the doctor already typed it.
-  const shown = prefix && /^dr\.?\s/i.test(base) ? base : `${prefix}${base}`;
+  // Same rule as the server: the title ("Dr. " or, for an Arabic name, "د. ") is added unless already typed.
+  const shown = prefix && base.trim() ? withDoctorTitle(base) : `${prefix}${base}`;
   const ini = initials(shown);
   const changed = shown.trim() !== savedName.trim();
   return (
@@ -64,7 +64,7 @@ function LiveNamePreview({ name, savedName, hueKey, prefix, meta }) {
 function ProfileTab() {
   const { user, setUser } = useAuth();
   const toast = useToast();
-  const [v, setV] = useState({ name: user.name.replace(/^Dr\.\s*/, ''), email: user.email, phone: formatLebanesePhone(user.phone), gender: user.gender || '' });
+  const [v, setV] = useState({ name: user.role === 'doctor' ? stripDoctorTitle(user.name) : user.name, email: user.email, phone: formatLebanesePhone(user.phone), gender: user.gender || '' });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value })); setErrors((s) => ({ ...s, [k]: '' })); };

@@ -31,7 +31,7 @@ export function NotificationsMenu() {
   return (
     <Menu className="notif-panel" trigger={({ toggle, props }) => (
       <button className="icon-btn" onClick={() => { toggle(); load(); }} {...props} aria-label={(unread ? tx('Notifications, {0} unread', { 0: unread }) : tx('Notifications'))}>
-        <Bell />{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}
+        <Bell />{unread > 0 && <span className="dot" dir="ltr">{unread > 9 ? '9+' : unread}</span>}
       </button>
     )}>
       {(close) => (

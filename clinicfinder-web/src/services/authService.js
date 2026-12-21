@@ -9,6 +9,7 @@ import { defaultSchedule } from '../lib/schedule';
 import { citiesOf, SUPPORT_EMAIL } from '../lib/constants';
 import { isApiConfigured } from './http';
 import * as api from './api/authApi';
+import { withDoctorTitle } from '../lib/format';
 
 // When VITE_API_URL is set, sign-in, sign-up and the session go to clinicfinder-api.
 const useApi = isApiConfigured();
@@ -80,7 +81,7 @@ export function signup(data) {
     if (Object.keys(errors).length) throw new ApiError(tx('Please fix the highlighted fields.'), 422, errors);
 
     const userId = newId('u');
-    const name = role === 'doctor' && !/^dr\.?\s/i.test(data.name.trim()) ? `Dr. ${data.name.trim()}` : data.name.trim();
+    const name = role === 'doctor' ? withDoctorTitle(data.name) : data.name.trim();
     const user = {
       id: userId, role, name, email: data.email.trim().toLowerCase(), phone: normalizeLebanesePhone(data.phone),
       gender: data.gender || '', status: 'active', passwordHash: hashPassword(data.password), createdAt: new Date().toISOString(),

@@ -29,7 +29,7 @@ export function PrescriptionDocument({ rx, preview }) {
             <h2>{d.name}</h2>
             <div className="small muted">{tx(d.specialty)}{' '}{tx('· Order of Physicians no.')}{' '}{d.licenseNumber}</div>
             <div className="small muted"><bdi>{d.clinic}</bdi> — <bdi>{d.address}</bdi></div>
-            {d.phone && <div className="small muted">{tx('Tel.')}{' '}{formatLebanesePhone(d.phone)}</div>}
+            {d.phone && <div className="small muted">{tx('Tel.')}{' '}<bdi dir="ltr">{formatLebanesePhone(d.phone)}</bdi></div>}
           </div>
         </div>
         <div style={{ textAlign: 'end' }}>
@@ -61,7 +61,7 @@ export function PrescriptionDocument({ rx, preview }) {
             return (
               <tr key={i}>
                 <td><strong>{m.name || '—'}</strong>{m.notes && <div className="small muted">{tx(m.notes)}</div>}{preview && conflicts.length > 0 && <div className="rx-alert"><AlertTriangle size={14} />{tx('Allergy:')}{' '}{conflicts.map((x) => tx(x)).join(', ')}</div>}</td>
-                <td>{tx(m.dose) || '—'}</td><td>{tx(m.frequency) || '—'}</td><td>{tx(m.duration) || '—'}</td>
+                <td><bdi>{tx(m.dose) || '—'}</bdi></td><td><bdi>{tx(m.frequency) || '—'}</bdi></td><td><bdi>{tx(m.duration) || '—'}</bdi></td>
               </tr>
             );
           })}

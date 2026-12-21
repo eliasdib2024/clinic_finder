@@ -30,7 +30,7 @@ function RecordDrawer({ patientId, onClose }) {
             <div className="tile"><div className="row small muted" style={{ '--gap': '6px' }}><ShieldCheck size={14} />{tx('Insurance')}</div><div className="strong">{p.insurance || tx('Self-pay')}</div>{p.insuranceNumber && <div className="tiny muted">{p.insuranceNumber}</div>}</div>
           </div>
           <dl className="kv">
-            <dt><span className="row" style={{ '--gap': '6px' }}><Phone size={14} />{tx('Phone')}</span></dt><dd><a href={`tel:${p.phone}`}>{formatLebanesePhone(p.phone)}</a></dd>
+            <dt><span className="row" style={{ '--gap': '6px' }}><Phone size={14} />{tx('Phone')}</span></dt><dd><a href={`tel:${p.phone}`}><bdi dir="ltr">{formatLebanesePhone(p.phone)}</bdi></a></dd>
             <dt><span className="row" style={{ '--gap': '6px' }}><Mail size={14} />{tx('Email')}</span></dt><dd><a href={`mailto:${p.email}`}>{p.email}</a></dd>
             {p.dob && <><dt>{tx('Date of birth')}</dt><dd>{formatDate(p.dob, { day: 'numeric', month: 'long', year: 'numeric' })}</dd></>}
           </dl>
@@ -94,12 +94,12 @@ export default function DoctorPatients() {
               <tbody>
                 {items.map((p) => (
                   <tr key={p.id} className="clickable" onClick={() => setOpen(p.id)}>
-                    <td className="cell-main"><button className="row link-btn" style={{ color: 'var(--ink)', '--gap': '10px' }} onClick={(e) => { e.stopPropagation(); setOpen(p.id); }}><Avatar name={p.name} size={34} /><span style={{ textAlign: 'start' }}><span className="strong" style={{ display: 'block' }}>{p.name}</span><span className="tiny muted" style={{ fontWeight: 400 }}>{formatLebanesePhone(p.phone)}</span></span></button></td>
-                    <td data-label="Blood">{p.bloodType || '—'}</td>
-                    <td data-label="Allergies">{p.allergies.length ? <Badge tone="rose">{p.allergies.map((x) => tx(x)).join(', ')}</Badge> : <span className="muted">{tx('None')}</span>}</td>
-                    <td data-label="Insurance">{p.insurance || <span className="muted">{tx('Self-pay')}</span>}</td>
-                    <td data-label="Last visit" className="nowrap">{p.lastVisit ? formatDate(p.lastVisit, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
-                    <td data-label="Next visit" className="nowrap">{p.nextVisit ? `${tx('{0}, {1}', { 0: relativeDay(p.nextVisit.date), 1: formatTime(p.nextVisit.time) })}` : '—'}</td>
+                    <td className="cell-main"><button className="row link-btn" style={{ color: 'var(--ink)', '--gap': '10px' }} onClick={(e) => { e.stopPropagation(); setOpen(p.id); }}><Avatar name={p.name} size={34} /><span style={{ textAlign: 'start' }}><span className="strong" style={{ display: 'block' }}>{p.name}</span><span className="tiny muted" style={{ fontWeight: 400 }}><bdi dir="ltr">{formatLebanesePhone(p.phone)}</bdi></span></span></button></td>
+                    <td data-label={tx('Blood')}>{p.bloodType || '—'}</td>
+                    <td data-label={tx('Allergies')}>{p.allergies.length ? <Badge tone="rose">{p.allergies.map((x) => tx(x)).join(', ')}</Badge> : <span className="muted">{tx('None')}</span>}</td>
+                    <td data-label={tx('Insurance')}>{p.insurance || <span className="muted">{tx('Self-pay')}</span>}</td>
+                    <td data-label={tx('Last visit')} className="nowrap">{p.lastVisit ? formatDate(p.lastVisit, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
+                    <td data-label={tx('Next visit')} className="nowrap">{p.nextVisit ? `${tx('{0}, {1}', { 0: relativeDay(p.nextVisit.date), 1: formatTime(p.nextVisit.time) })}` : '—'}</td>
                   </tr>
                 ))}
               </tbody>

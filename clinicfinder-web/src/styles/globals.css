@@ -142,6 +142,8 @@ p { margin: 0; }
 [dir='rtl'] .select { background-position: left 12px center; }
 .input:hover, .select:hover, .textarea:hover { border-color: var(--ink-4); }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--teal-500); box-shadow: var(--ring); }
+/* Phone numbers, emails and web addresses are written left to right, also in Arabic (aligned to the right there) */
+[dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"], [dir="rtl"] input[type="url"] { direction: ltr; text-align: right; }
 .input[aria-invalid='true'], .select[aria-invalid='true'], .textarea[aria-invalid='true'] { border-color: var(--rose); }
 .input[aria-invalid='true']:focus { box-shadow: 0 0 0 3px rgba(194,65,91,.2); }
 .input:disabled, .select:disabled { background: var(--surface-2); color: var(--ink-3); }
@@ -320,11 +322,13 @@ p { margin: 0; }
 .site-header.scrolled { background: rgba(246, 250, 250, 0.82); backdrop-filter: saturate(1.6) blur(14px); border-bottom-color: var(--mist); }
 .site-nav { height: 72px; display: flex; align-items: center; gap: 28px; }
 .site-links { display: flex; gap: 4px; }
-.site-links a { padding: 8px 12px; border-radius: 10px; color: var(--ink-2); font-weight: 500; font-size: 14.5px; position: relative; }
+.site-links a { padding: 8px 12px; border-radius: 10px; color: var(--ink-2); font-weight: 500; font-size: 14.5px; position: relative; white-space: nowrap; }
 .site-links a:hover, .site-links a.active { color: var(--ink); background: rgba(15,118,110,.06); }
 .site-actions { margin-inline-start: auto; display: flex; gap: 8px; align-items: center; }
 .mobile-only { display: none !important; }
-@media (max-width: 900px) { .site-links, .site-actions .desktop-only { display: none !important; } .mobile-only { display: inline-flex !important; } }
+/* Longer French / Arabic link labels: tighter links on mid-size screens, the menu button below 1160px */
+@media (max-width: 1240px) { .site-links { gap: 0; } .site-links a { padding: 8px 9px; font-size: 14px; } }
+@media (max-width: 1160px) { .site-links, .site-actions .desktop-only { display: none !important; } .mobile-only { display: inline-flex !important; } }
 .mobile-nav { display: flex; flex-direction: column; gap: 4px; }
 .mobile-nav a { padding: 14px 12px; border-radius: 12px; font-size: 16px; font-weight: 500; color: var(--ink); display: flex; align-items: center; gap: 12px; }
 .mobile-nav a:hover, .mobile-nav a.active { background: var(--surface-2); }

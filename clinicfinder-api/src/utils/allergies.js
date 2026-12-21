@@ -3,22 +3,32 @@
 // texts belong to a group ("allergic to beta-lactams" → penicillin). This is a rule, not data: groups
 // that are not listed here still match on their own name ("statin" allergy ↔ "statin" group).
 // The website uses the same rule (clinicfinder-web/src/lib/allergies.js) to warn while the doctor types.
+// Patients type their allergies in English, French or Arabic, so each group lists the words in all three.
+// French needs no extra words for most groups: once accents are removed, "pénicilline" contains "penicillin".
 export const ALLERGY_GROUP_WORDS = {
-  penicillin: ['penicillin', 'amoxicillin', 'ampicillin', 'beta-lactam'],
-  cephalosporin: ['cephalosporin', 'cef'],
-  sulfa: ['sulfa', 'sulfonamide', 'sulphonamide'],
-  nsaid: ['nsaid', 'aspirin', 'ibuprofen', 'diclofenac', 'naproxen'],
-  macrolide: ['macrolide', 'azithromycin', 'erythromycin', 'clarithromycin'],
-  opioid: ['opioid', 'codeine', 'morphine', 'tramadol'],
-  fluoroquinolone: ['quinolone', 'ciprofloxacin', 'levofloxacin'],
-  tetracycline: ['tetracycline', 'doxycycline'],
-  paracetamol: ['paracetamol', 'acetaminophen'],
-  'ace-inhibitor': ['ace inhibitor', 'lisinopril', 'ramipril'],
-  statin: ['statin'],
+  penicillin: ['penicillin', 'amoxicillin', 'ampicillin', 'beta-lactam', 'augmentin',
+    'بنسلين', 'بنيسلين', 'بنسيلين', 'بنيسيلين', 'أموكسيسيلين', 'اموكسيسلين', 'أمبيسيلين', 'أوغمنتين', 'بيتا لاكتام'],
+  cephalosporin: ['cephalosporin', 'cef', 'سيفالوسبورين', 'سيفوروكسيم', 'سيفترياكسون'],
+  sulfa: ['sulfa', 'sulfonamide', 'sulphonamide', 'sulfamide', 'سلفا', 'سلفوناميد'],
+  nsaid: ['nsaid', 'aspirin', 'ibuprofen', 'diclofenac', 'naproxen', 'anti-inflammatoire', 'voltaren', 'brufen',
+    'مضادات الالتهاب', 'مضاد الالتهاب', 'مضاد للالتهاب', 'أسبرين', 'إيبوبروفين', 'بروفين', 'ديكلوفيناك', 'فولتارين', 'نابروكسين'],
+  macrolide: ['macrolide', 'azithromycin', 'erythromycin', 'clarithromycin',
+    'ماكروليد', 'أزيثرومايسين', 'أزيثروميسين', 'إريثرومايسين', 'إريثروميسين', 'كلاريثرومايسين', 'كلاريثروميسين'],
+  opioid: ['opioid', 'codeine', 'morphine', 'tramadol', 'opiace', 'أفيون', 'مورفين', 'كودايين', 'كودين', 'ترامادول'],
+  fluoroquinolone: ['quinolone', 'ciprofloxacin', 'levofloxacin', 'كينولون', 'سيبروفلوكساسين', 'ليفوفلوكساسين'],
+  tetracycline: ['tetracycline', 'doxycycline', 'تتراسيكلين', 'دوكسيسيكلين'],
+  paracetamol: ['paracetamol', 'acetaminophen', 'panadol', 'doliprane', 'باراسيتامول', 'أسيتامينوفين', 'بنادول'],
+  'ace-inhibitor': ['ace inhibitor', 'lisinopril', 'ramipril', 'inhibiteur de l enzyme de conversion',
+    'مثبطات الإنزيم المحول', 'مثبط الإنزيم المحول', 'ليزينوبريل', 'راميبريل'],
+  statin: ['statin', 'ستاتين'],
 };
 
-const norm = (s) => String(s ?? '').toLowerCase().trim();
-const wordsOf = (group) => [norm(group), ...(ALLERGY_GROUP_WORDS[norm(group)] ?? [])].filter(Boolean);
+// Comparable form of a text: lower case, no accents (é → e), apostrophes as spaces, and Arabic without
+// vowel marks or tatweel, with the alef / hamza / taa marbuta / yaa variants written one way.
+export const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[’'`]/g, ' ').replace(/\s+/g, ' ').trim();
+const wordsOf = (group) => [group, ...(ALLERGY_GROUP_WORDS[group] ?? [])].map(norm).filter(Boolean);
 
 /**
  * The patient's allergies that conflict with a medicine.

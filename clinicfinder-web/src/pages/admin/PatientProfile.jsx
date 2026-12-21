@@ -46,7 +46,7 @@ export default function AdminPatientProfile() {
             <h1 style={{ fontSize: 22, margin: 0 }}>{u.name}</h1>
             <div className="row wrap small muted" style={{ '--gap': '14px', marginTop: 4 }}>
               <span className="row" style={{ '--gap': '6px' }}><Mail size={14} aria-hidden />{u.email}</span>
-              {u.phone && <span className="row" style={{ '--gap': '6px' }}><Phone size={14} aria-hidden /><bdi>{formatLebanesePhone(u.phone)}</bdi></span>}
+              {u.phone && <span className="row" style={{ '--gap': '6px' }}><Phone size={14} aria-hidden /><bdi dir="ltr">{formatLebanesePhone(u.phone)}</bdi></span>}
             </div>
           </div>
         </div>

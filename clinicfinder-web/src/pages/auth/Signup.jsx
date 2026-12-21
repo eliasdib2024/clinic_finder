@@ -1,5 +1,5 @@
 import { tx } from '../../lib/i18n';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { UserRound, Stethoscope, Mail, Phone, Lock, ArrowLeft, BadgeCheck } from 'lucide-react';
 import { Button, Field, Input, PasswordInput, Select, Checkbox, PasswordStrength } from '../../components/ui';
@@ -10,6 +10,9 @@ import { useDocumentTitle } from '../../hooks';
 import { needsEmailVerification, afterSignupStep } from '../../routes/guards';
 import { email as vEmail, lebanesePhone, password as vPassword, confirmPassword, licenseNumber, required, validate } from '../../lib/validators';
 
+const DRAFT_KEY = 'clinicfinder_signup_draft';
+const readDraft = () => { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY)) || null; } catch { return null; } };
+
 export default function Signup() {
   const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Create account'));
@@ -18,9 +21,15 @@ export default function Signup() {
   const { specialties } = useCatalog();
   const toast = useToast();
   const navigate = useNavigate();
-  const [role, setRole] = useState(params.get('role') === 'doctor' ? 'doctor' : 'patient');
-  const [step, setStep] = useState(0);
-  const [v, setV] = useState({ name: '', email: '', phone: '', password: '', confirm: '', specialtyId: '', licenseNumber: '', governorate: '', city: '', acceptTerms: false });
+  // Switching the language remounts the page: what was typed is kept for this tab (never the passwords)
+  const [draft] = useState(readDraft);
+  const [role, setRole] = useState(params.get('role') === 'doctor' ? 'doctor' : draft?.role ?? 'patient');
+  const [step, setStep] = useState(0);   // back to step 1: the passwords have to be typed again
+  const [v, setV] = useState({ name: '', email: '', phone: '', specialtyId: '', licenseNumber: '', governorate: '', city: '', acceptTerms: false, ...draft?.values, password: '', confirm: '' });
+  useEffect(() => {
+    const { password, confirm, ...values } = v;   // eslint-disable-line no-unused-vars
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ role, values })); } catch { /* storage unavailable */ }
+  }, [v, role]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,6 +62,7 @@ export default function Signup() {
     setBusy(true);
     try {
       const user = await signup({ ...v, role });
+      try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }
       const body = needsEmailVerification(user) ? tx('We emailed you a 6-digit code to confirm your address.')
         : role === 'doctor' ? tx('An administrator will verify your license shortly.') : tx('One more step: your health profile.');
       toast.success(role === 'doctor' ? tx('Application submitted') : tx('Account created'), { body });

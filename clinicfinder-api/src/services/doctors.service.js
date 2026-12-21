@@ -14,6 +14,7 @@ import { toDbDate } from '../utils/time.js';
 import { sessionFor } from './auth.service.js';
 import { sendFirstCode } from './email-verification.service.js';
 import * as profileReminder from './profile-reminder.service.js';
+import { withDoctorTitle } from '../utils/doctor-title.js';
 
 const DEFAULT_FEE = 50; // USD – the doctor changes it in the practice profile
 
@@ -33,7 +34,7 @@ export async function register({ name, email, phone, password, language, special
   if (licenseTaken) errors.push({ field: 'licenseNumber', message: 'This license number is already registered.' });
   if (errors.length) throw conflict(errors[0].message, errors);
 
-  const fullName = /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+  const fullName = withDoctorTitle(name);
   const user = await doctorsRepository.createWithUser(
     { fullName, email, phone, language, passwordHash: await hashPassword(password) },
     {

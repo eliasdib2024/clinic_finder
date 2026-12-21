@@ -44,9 +44,9 @@ export default function PatientPrescriptions() {
                         <div><Link to={`/patient/prescriptions/${p.id}`} className="strong" style={{ color: 'var(--ink)' }}>{p.medications.map((m) => m.name).join(', ')}</Link><div className="tiny muted">{p.diagnosis && <><bdi>{p.diagnosis}</bdi> · </>}{tx(p.medications.length === 1 ? '{0} item' : '{0} items', { 0: p.medications.length })}{p.followUp?.date && <> · {tx('Follow-up {0}', { 0: formatDate(p.followUp.date) })}</>}</div></div>
                       </div>
                     </td>
-                    <td data-label="Doctor"><span className="row" style={{ '--gap': '8px' }}><Avatar name={p.doctor.name} size={26} />{p.doctor.name}</span></td>
-                    <td data-label="Date" className="nowrap">{formatDate(p.date)}</td>
-                    <td data-label="Code"><Badge tone="teal">{p.code}</Badge></td>
+                    <td data-label={tx('Doctor')}><span className="row" style={{ '--gap': '8px' }}><Avatar name={p.doctor.name} size={26} />{p.doctor.name}</span></td>
+                    <td data-label={tx('Date')} className="nowrap">{formatDate(p.date)}</td>
+                    <td data-label={tx('Code')}><Badge tone="teal">{p.code}</Badge></td>
                     <td data-label=""><Link to={`/patient/prescriptions/${p.id}`} className="btn btn-ghost btn-sm" aria-label={tx('Open prescription {0}', {
                       0: p.code
                     })}>{tx('Open')}<ArrowRight size={15} aria-hidden /></Link></td>

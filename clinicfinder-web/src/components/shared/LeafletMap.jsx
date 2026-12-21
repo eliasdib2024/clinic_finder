@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LEBANON_CENTER } from '../../lib/geo';
+import { tx } from '../../lib/i18n';
 
 const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
@@ -40,7 +41,8 @@ export function LeafletMap({
   // Create the map once
   useEffect(() => {
     const start = value || user || center || LEBANON_CENTER;
-    const m = L.map(el.current, { zoomControl: true, scrollWheelZoom: true }).setView(ll(start), value || user ? zoom : center ? 14 : 9);
+    const m = L.map(el.current, { zoomControl: false, scrollWheelZoom: true }).setView(ll(start), value || user ? zoom : center ? 14 : 9);
+    L.control.zoom({ zoomInTitle: tx('Zoom in'), zoomOutTitle: tx('Zoom out') }).addTo(m);   // titles in the reader's language
     L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(m);
     layers.current.markers.addTo(m);
     layers.current.user.addTo(m);

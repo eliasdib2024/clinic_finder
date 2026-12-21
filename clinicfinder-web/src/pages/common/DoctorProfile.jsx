@@ -148,7 +148,7 @@ export default function DoctorProfile({ base = 'patient' }) {
                       <div className="strong"><bdi>{d.location.name}</bdi></div>
                       <div className="small muted">{tx(CLINIC_TYPES.find((t) => t.id === d.location.type)?.name)}</div>
                       <div className="small" style={{ marginTop: 6 }}><bdi>{d.location.address}</bdi>{d.location.address ? ', ' : ''}{tx(d.city)}, {d.governorateName}</div>
-                      {d.location.phone && <a className="small row" style={{ '--gap': '6px', marginTop: 6 }} href={`tel:${d.location.phone}`}><Phone size={14} aria-hidden />{formatLebanesePhone(d.location.phone)}</a>}
+                      {d.location.phone && <a className="small row" style={{ '--gap': '6px', marginTop: 6 }} href={`tel:${d.location.phone}`}><Phone size={14} aria-hidden /><bdi dir="ltr">{formatLebanesePhone(d.location.phone)}</bdi></a>}
                     </div>
                   </div>
                   <a className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start', marginTop: 6 }} target="_blank" rel="noreferrer"

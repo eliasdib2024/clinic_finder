@@ -8,6 +8,7 @@ import * as profileApi from './api/profileApi';
 import { publicUser } from './serializers';
 import { email as vEmail, lebanesePhone, normalizeLebanesePhone, required } from '../lib/validators';
 import { BLOOD_TYPES, GOVERNORATES, citiesOf } from '../lib/constants';
+import { withDoctorTitle } from '../lib/format';
 
 const fixFields = (errors) => new ApiError(tx('Please fix the highlighted fields.'), 422, errors);
 
@@ -30,7 +31,7 @@ export async function updateProfile(patch) {
     if ('email' in patch && db.users.some((u) => u.id !== user.id && u.email.toLowerCase() === patch.email.trim().toLowerCase())) {
       throw fixFields({ email: tx('This email is already used by another account.') });
     }
-    if ('name' in patch) user.name = user.role === 'doctor' && !/^dr\.?\s/i.test(patch.name.trim()) ? `Dr. ${patch.name.trim()}` : patch.name.trim();
+    if ('name' in patch) user.name = user.role === 'doctor' ? withDoctorTitle(patch.name) : patch.name.trim();
     if ('email' in patch) user.email = patch.email.trim().toLowerCase();
     if ('phone' in patch) user.phone = normalizeLebanesePhone(patch.phone);
     if ('gender' in patch) user.gender = patch.gender;

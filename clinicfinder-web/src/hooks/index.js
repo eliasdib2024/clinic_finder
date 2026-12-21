@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { tx } from '../lib/i18n';
 
 /** Run an async function and track { data, error, loading }. `deps` re-run it. */
 export function useAsync(fn, deps = [], { immediate = true } = {}) {
@@ -31,7 +32,7 @@ export function useDebounce(value, ms = 250) {
 }
 
 export function useDocumentTitle(title) {
-  useEffect(() => { document.title = title ? `${title} · ClinicFinder` : 'ClinicFinder — Healthcare in Lebanon, simplified'; }, [title]);
+  useEffect(() => { document.title = title ? `${title} · ClinicFinder` : `ClinicFinder — ${tx('Healthcare in Lebanon, simplified')}`; }, [title]);
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';

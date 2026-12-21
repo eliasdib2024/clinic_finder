@@ -129,10 +129,10 @@ export default function AdminClinics() {
                 {items.map((c) => (
                   <tr key={c.id}>
                     <td className="cell-main"><span className="row" style={{ '--gap': '10px' }}><span className="kpi-ic tone-blue" style={{ width: 34, height: 34 }}><Building2 size={16} aria-hidden /></span><span><span className="strong" style={{ display: 'block' }}><bdi>{c.name}</bdi></span><span className="tiny muted"><bdi>{c.address}</bdi></span></span></span></td>
-                    <td data-label="Type"><Badge tone="slate">{tx(CLINIC_TYPES.find((t) => t.id === c.type)?.name)}</Badge></td>
-                    <td data-label="Location"><span className="row wrap" style={{ '--gap': '6px' }}><MapPin size={14} className="muted" />{tx(c.city)}, {tx(governorateName(c.governorate))}{!c.location && <Badge tone="amber" title={tx('Not on the map yet: edit the clinic to pin it.')}>{tx('No map pin')}</Badge>}</span></td>
-                    <td data-label="Phone" className="nowrap"><span className="row" style={{ '--gap': '6px' }}><Phone size={14} className="muted" />{formatLebanesePhone(c.phone)}</span></td>
-                    <td data-label="Doctors" className="tnum">{c.doctors}</td>
+                    <td data-label={tx('Type')}><Badge tone="slate">{tx(CLINIC_TYPES.find((t) => t.id === c.type)?.name)}</Badge></td>
+                    <td data-label={tx('Location')}><span className="row wrap" style={{ '--gap': '6px' }}><MapPin size={14} className="muted" />{tx(c.city)}, {tx(governorateName(c.governorate))}{!c.location && <Badge tone="amber" title={tx('Not on the map yet: edit the clinic to pin it.')}>{tx('No map pin')}</Badge>}</span></td>
+                    <td data-label={tx('Phone')} className="nowrap"><span className="row" style={{ '--gap': '6px' }}><Phone size={14} className="muted" /><bdi dir="ltr">{formatLebanesePhone(c.phone)}</bdi></span></td>
+                    <td data-label={tx('Doctors')} className="tnum">{c.doctors}</td>
                     <td data-label="">
                       <div className="row" style={{ '--gap': '4px', justifyContent: 'flex-end' }}>
                         <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setForm({ initial: c })} aria-label={tx('Edit {0}', {

@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { listMyAppointments } from '../../services/appointmentService';
 import { getMyDoctorProfile, getMyPatients } from '../../services/doctorService';
+import { stripDoctorTitle } from '../../lib/format';
 import { greeting, todayISO, formatTime, formatDate, relativeDay, timeToMinutes, now, addDays, parseISODate } from '../../lib/dates';
 import { weeklySlotCount } from '../../lib/schedule';
 
@@ -62,7 +63,7 @@ export default function DoctorOverview() {
     return { date, confirmed: day.filter((a) => a.status === 'confirmed').length, pending: day.filter((a) => a.status === 'pending').length };
   }), [list, today]);
   const d = profile.data;
-  const lastName = user.name.replace(/^Dr\.\s*/, '').split(' ').slice(-1)[0];
+  const lastName = stripDoctorTitle(user.name).split(' ').slice(-1)[0];
 
   return (
     <div className="stack" style={{ '--gap': '24px' }}>

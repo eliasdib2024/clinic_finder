@@ -11,6 +11,7 @@ import * as lookupsRepository from '../repositories/lookups.repository.js';
 import { sendCodeToNewEmail } from './email-verification.service.js';
 import { logger } from '../loggers/logger.js';
 import * as profileReminder from './profile-reminder.service.js';
+import { withDoctorTitle } from '../utils/doctor-title.js';
 
 const log = logger.child({ module: 'users' });
 
@@ -65,7 +66,6 @@ export async function getById(id) {
   return toUserDto(user);
 }
 
-const withDoctorTitle = (name) => (/^dr\.?\s/i.test(name) ? name : `Dr. ${name}`);
 
 // Settings → Profile / Preferences, for every role
 export async function updateMe(userId, { name, email, phone, genderId, language, notifications }) {

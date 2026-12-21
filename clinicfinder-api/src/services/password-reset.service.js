@@ -109,7 +109,9 @@ export async function resetPassword(resetToken, newPassword) {
     activity.logActivity('{0} reset their password', 'user', { 0: user.fullName }),
     activity.notify(user.id, {
       title: 'Password changed',
-      body: `Your password was reset. If this was not you, contact ${config.supportEmail}.`,
+      // The address is a variable so the website can show the sentence in the reader's language
+      body: 'Your password was reset. If this was not you, contact {0}.',
+      vars: { 0: config.supportEmail },
       kind: 'warning',
     }),
   ]);

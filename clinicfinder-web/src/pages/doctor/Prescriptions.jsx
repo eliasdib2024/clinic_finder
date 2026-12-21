@@ -34,10 +34,10 @@ export default function DoctorPrescriptions() {
                 {data.map((p) => (
                   <tr key={p.id}>
                     <td className="cell-main"><span className="row" style={{ '--gap': '10px' }}><Avatar name={p.patient.name} size={32} /><strong>{p.patient.name}</strong></span></td>
-                    <td data-label="Diagnosis"><bdi>{p.diagnosis || '—'}</bdi>{p.followUp?.date && <div className="tiny muted">{tx('Follow-up {0}', { 0: formatDate(p.followUp.date) })}</div>}</td>
-                    <td data-label="Medications">{p.medications.map((m) => m.name).join(', ')}</td>
-                    <td data-label="Date" className="nowrap">{formatDate(p.date)}</td>
-                    <td data-label="Code"><Badge tone="teal">{p.code}</Badge></td>
+                    <td data-label={tx('Diagnosis')}><bdi>{p.diagnosis || '—'}</bdi>{p.followUp?.date && <div className="tiny muted">{tx('Follow-up {0}', { 0: formatDate(p.followUp.date) })}</div>}</td>
+                    <td data-label={tx('Medications')}>{p.medications.map((m) => m.name).join(', ')}</td>
+                    <td data-label={tx('Date')} className="nowrap">{formatDate(p.date)}</td>
+                    <td data-label={tx('Code')}><Badge tone="teal">{p.code}</Badge></td>
                     <td data-label=""><Link to={`/doctor/prescriptions/${p.id}`} className="btn btn-ghost btn-sm">{tx('Open')}<ArrowRight size={15} aria-hidden /></Link></td>
                   </tr>
                 ))}

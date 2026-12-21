@@ -8,7 +8,7 @@ import { Stars } from '../../components/shared/Reviews';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { useToast } from '../../context/ToastContext';
 import { adminReviews, setReviewVisibility } from '../../services/api/reviewsApi';
-import { formatDate } from '../../lib/dates';
+import { formatDate, toISODate } from '../../lib/dates';
 
 export default function AdminReviews() {
   useDocumentTitle(tx('Reviews'));
@@ -43,18 +43,18 @@ export default function AdminReviews() {
           : data.items.length === 0 ? <EmptyState icon={Star} title={tx('No reviews found')}>{tx('Reviews appear here as soon as patients rate their doctors.')}</EmptyState>
           : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>{tx('Rating')}</th><th>{tx('Review')}</th><th>{tx('Doctor')}</th><th>{tx('Patient')}</th><th>{tx('Date')}</th><th /></tr></thead>
+              <thead><tr><th>{tx('Rating')}</th><th>{tx('Comment')}</th><th>{tx('Doctor')}</th><th>{tx('Patient')}</th><th>{tx('Date')}</th><th /></tr></thead>
               <tbody>
                 {data.items.map((r) => (
                   <tr key={r.id} className={r.hidden ? 'is-muted' : ''}>
-                    <td data-label="Rating" className="nowrap"><Stars value={r.rating} size={13} /></td>
-                    <td data-label="Review" style={{ maxWidth: 380 }}>
+                    <td data-label={tx('Rating')} className="nowrap"><Stars value={r.rating} size={13} /></td>
+                    <td data-label={tx('Comment')} style={{ maxWidth: 380 }}>
                       {r.comment ? <span className="small">{r.comment}</span> : <span className="tiny muted">{tx('No comment')}</span>}
                       {r.hidden && <div style={{ marginTop: 4 }}><Badge tone="amber" icon={EyeOff}>{tx('Hidden')}</Badge> <span className="tiny muted">{r.hiddenReason}</span></div>}
                     </td>
-                    <td data-label="Doctor" className="small">{r.doctor.name}<div className="tiny muted">{tx(r.doctor.specialty)}</div></td>
-                    <td data-label="Patient" className="small"><Link to={`/admin/patients/${r.patient.userId}`}>{r.patient.name}</Link></td>
-                    <td data-label="Date" className="tiny muted nowrap">{formatDate(r.createdAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                    <td data-label={tx('Doctor')} className="small">{r.doctor.name}<div className="tiny muted">{tx(r.doctor.specialty)}</div></td>
+                    <td data-label={tx('Patient')} className="small"><Link to={`/admin/patients/${r.patient.userId}`}>{r.patient.name}</Link></td>
+                    <td data-label={tx('Date')} className="tiny muted nowrap">{formatDate(toISODate(new Date(r.createdAt)), { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                     <td data-label="">
                       {r.hidden
                         ? <Button size="sm" variant="secondary" icon={Eye} onClick={() => show(r)}>{tx('Show')}</Button>

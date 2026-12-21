@@ -6,7 +6,7 @@ import { Avatar, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, Se
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listUsers, setUserStatus, deleteUser } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
-import { formatDate } from '../../lib/dates';
+import { formatDate, toISODate } from '../../lib/dates';
 import { formatLebanesePhone } from '../../lib/validators';
 
 const STATUS_TONE = { active: 'teal', suspended: 'rose', deactivated: 'slate' };
@@ -64,11 +64,11 @@ export default function AdminUsers() {
                     <td className="cell-main"><span className="row" style={{ '--gap': '10px' }}><Avatar name={u.name} size={34} /><span>{u.role === 'patient'
                       ? <Link to={`/admin/patients/${u.id}`} className="strong person-link" style={{ display: 'block' }} title={tx('Open {0}’s profile', { 0: u.name })}>{u.name}</Link>
                       : <span className="strong" style={{ display: 'block' }}>{u.name}</span>}<span className="tiny muted">{u.email}</span></span></span></td>
-                    <td data-label="Role"><span className="row wrap" style={{ '--gap': '6px' }}><Badge tone={u.role === 'doctor' ? 'blue' : 'slate'}>{u.role === 'doctor' ? tx('Doctor') : tx('Patient')}</Badge>{u.verification && u.verification !== 'approved' && <VerificationBadge status={u.verification} />}</span>{u.specialty && <div className="tiny muted" style={{ marginTop: 2 }}>{tx(u.specialty)}</div>}</td>
-                    <td data-label="Phone" className="nowrap">{formatLebanesePhone(u.phone)}</td>
-                    <td data-label="Status"><Badge tone={STATUS_TONE[u.status]} dot>{tx(u.status[0].toUpperCase() + u.status.slice(1))}</Badge></td>
-                    <td data-label="Bookings" className="tnum"><span>{u.appointments}{u.upcoming ? <span className="tiny muted"> · {tx('{0} upcoming', { 0: u.upcoming })}</span> : null}</span></td>
-                    <td data-label="Joined" className="nowrap">{formatDate(u.createdAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                    <td data-label={tx('Role')}><span className="row wrap" style={{ '--gap': '6px' }}><Badge tone={u.role === 'doctor' ? 'blue' : 'slate'}>{u.role === 'doctor' ? tx('Doctor') : tx('Patient')}</Badge>{u.verification && u.verification !== 'approved' && <VerificationBadge status={u.verification} />}</span>{u.specialty && <div className="tiny muted" style={{ marginTop: 2 }}>{tx(u.specialty)}</div>}</td>
+                    <td data-label={tx('Phone')} className="nowrap"><bdi dir="ltr">{formatLebanesePhone(u.phone)}</bdi></td>
+                    <td data-label={tx('Status')}><Badge tone={STATUS_TONE[u.status]} dot>{tx(u.status[0].toUpperCase() + u.status.slice(1))}</Badge></td>
+                    <td data-label={tx('Bookings')} className="tnum"><span>{u.appointments}{u.upcoming ? <span className="tiny muted"> · {tx('{0} upcoming', { 0: u.upcoming })}</span> : null}</span></td>
+                    <td data-label={tx('Joined')} className="nowrap">{formatDate(toISODate(new Date(u.createdAt)), { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                     <td data-label="">
                       <span className="row" style={{ '--gap': '6px', flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
                       {u.status === 'active'
