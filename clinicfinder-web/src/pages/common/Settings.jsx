@@ -47,7 +47,8 @@ function LiveNamePreview({ name, savedName, hueKey, prefix, meta }) {
       </AnimatePresence>
       <div style={{ minWidth: 0 }}>
         <div className="row wrap" style={{ '--gap': '8px' }}>
-          <div className="strong live-name-text" aria-hidden="true">
+          {/* dir="auto": a Latin name ("Dr. Nadia Saleh") stays left-to-right on the Arabic page; an Arabic name reads right-to-left */}
+          <div className="strong live-name-text" aria-hidden="true" dir="auto">
             {shown.trim()
               ? pieces(shown).map((p, i) => <span key={`${i}-${p}`} className="live-letter">{p === ' ' ? '\u00a0' : p}</span>)
               : <span className="muted" style={{ fontWeight: 400 }}>{tx('Your name')}</span>}

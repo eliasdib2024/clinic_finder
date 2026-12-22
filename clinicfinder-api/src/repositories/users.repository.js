@@ -1,7 +1,7 @@
 // users.repository.js – the only place that reads/writes the users table
 import { prisma } from '../config/prisma.js';
 import { USER_PROFILE_INCLUDE } from './includes.js';
-import { recomputeDoctorRating } from './reviews.repository.js';
+import { recomputeDoctorRating, removeReviewNotifications, REVIEW_FOR_NOTIFICATION } from './reviews.repository.js';
 
 // Small query used on every authenticated request (passwordHash: to sign out sessions after a password change)
 export const findAuthState = (id) =>
@@ -170,9 +170,14 @@ export function eraseAccount(id) {
       ({ count: prescriptions } = await tx.prescription.deleteMany({ where: mine }));
       ({ count: appointments } = await tx.appointment.deleteMany({ where: mine }));
     }
-    // The patient's reviews disappear with the account: recalculate the scores of the doctors they rated
-    const rated = patient ? (await tx.review.findMany({ where: { patientId: patient.id }, select: { doctorId: true } })).map((r) => r.doctorId) : [];
-    if (rated.length) await tx.review.deleteMany({ where: { patientId: patient.id } });
+    // The patient's reviews disappear with the account – with the doctors' notifications about them –
+    // and the scores of the doctors they rated are recalculated
+    const reviews = patient ? await tx.review.findMany({ where: { patientId: patient.id }, select: REVIEW_FOR_NOTIFICATION }) : [];
+    const rated = reviews.map((r) => r.doctorId);
+    if (rated.length) {
+      await removeReviewNotifications(tx, reviews);
+      await tx.review.deleteMany({ where: { patientId: patient.id } });
+    }
     for (const doctorId of rated) await recomputeDoctorRating(tx, doctorId);
     await tx.user.delete({ where: { id } });
     return { appointments, prescriptions };

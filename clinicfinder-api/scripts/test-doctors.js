@@ -10,7 +10,7 @@
 import { prisma } from '../src/config/prisma.js';
 import { hashPassword } from '../src/utils/password.js';
 import { saveSchedule } from '../src/repositories/schedule.repository.js';
-import { recomputeDoctorRating } from '../src/repositories/reviews.repository.js';
+import { recomputeDoctorRating, removeReviewNotifications, REVIEW_FOR_NOTIFICATION } from '../src/repositories/reviews.repository.js';
 
 export const TEST_DOMAIN = '@test.clinicfinder.invalid';
 const PASSWORD = 'Doctor@Test2026';
@@ -240,8 +240,11 @@ async function remove() {
   const patientIds = users.map((u) => u.patient?.id).filter(Boolean);
   await prisma.$transaction(async (tx) => {
     const mine = { OR: [{ doctorId: { in: doctorIds } }, { patientId: { in: patientIds } }] };
-    // Reviews written by test patients about real doctors: remove them and fix those doctors' scores
-    const touched = (await tx.review.findMany({ where: { patientId: { in: patientIds }, doctorId: { notIn: doctorIds } }, select: { doctorId: true } })).map((r) => r.doctorId);
+    // Reviews written by test patients about real doctors: remove them, the doctors' notifications about them,
+    // and fix those doctors' scores
+    const onReal = await tx.review.findMany({ where: { patientId: { in: patientIds }, doctorId: { notIn: doctorIds } }, select: REVIEW_FOR_NOTIFICATION });
+    const touched = onReal.map((r) => r.doctorId);
+    await removeReviewNotifications(tx, onReal);
     await tx.review.deleteMany({ where: mine });
     for (const id of new Set(touched)) await recomputeDoctorRating(tx, id);
     await tx.prescription.deleteMany({ where: mine });

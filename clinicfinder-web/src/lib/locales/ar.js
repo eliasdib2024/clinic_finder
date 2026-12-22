@@ -1365,7 +1365,7 @@ export default {
   "· OPL": "· رقم النقابة",
   "· Order of Physicians no.": "· رقم نقابة الأطباء",
   "· today": "· اليوم",
-  "“Dr.” is added automatically.": "تُضاف «د.» تلقائيًا.",
+  "“Dr.” is added automatically.": "تُضاف «Dr.» تلقائيًا (أو «د.» إذا كُتب الاسم بالعربية).",
   "to": "إلى",
   "bookings": "حجوزات",
   "doctors": "أطباء",

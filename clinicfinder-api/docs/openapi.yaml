@@ -225,6 +225,7 @@ paths:
     delete:
       tags: [Reviews]
       summary: Delete my review of a doctor (patient)
+      description: The doctor's score is recalculated, and the doctor's "New review" notification about this review is removed.
       responses:
         "200": { description: Deleted – the doctor's new score, content: { application/json: { schema: { type: object, properties: { removed: { type: boolean }, doctor: { $ref: "#/components/schemas/DoctorScore" } } } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }

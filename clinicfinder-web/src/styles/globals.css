@@ -150,6 +150,8 @@ p { margin: 0; }
 .input-wrap { position: relative; display: flex; align-items: center; }
 .input-wrap > svg.lead { position: absolute; inset-inline-start: 13px; width: 18px; height: 18px; color: var(--ink-4); pointer-events: none; }
 .input-wrap .input.has-lead { padding-inline-start: 40px; }
+/* Arabic page: phone, email and web addresses are typed left-to-right, but their icon stays on the right – keep the text clear of it */
+[dir="rtl"] .input-wrap .input.has-lead:is([type="tel"], [type="email"], [type="url"]) { padding-left: 14px; padding-right: 40px; }
 .input-wrap .trail { position: absolute; inset-inline-end: 6px; }
 .check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; user-select: none; }
 .check input { appearance: none; width: 18px; height: 18px; border: 1.5px solid var(--ink-4); border-radius: 5px; display: grid; place-items: center; margin: 0; cursor: pointer; transition: all .15s; flex: none; background: #fff; }

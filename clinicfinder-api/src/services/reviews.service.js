@@ -5,7 +5,8 @@
 //   • one review per patient and doctor: writing again replaces it (the latest experience counts);
 //   • Doctor.rating / reviewsCount = average and number of the visible reviews, recalculated on every change;
 //   • the public sees the first name and last initial of the author, never their full name or contact;
-//   • an administrator can hide an abusive review: it is no longer shown nor counted.
+//   • an administrator can hide an abusive review: it is no longer shown nor counted;
+//   • when a patient removes their review, the doctor's "New review" notification for it is removed too.
 import { forbidden, notFound, conflict } from '../errors/http-error.js';
 import { prisma } from '../config/prisma.js';
 import * as repo from '../repositories/reviews.repository.js';
@@ -13,12 +14,9 @@ import * as activity from '../repositories/activity.repository.js';
 import { VISIBLE_DOCTOR } from '../repositories/includes.js';
 import { page } from '../utils/serializers.js';
 
-/** "Maurice Yaacoub" → "Maurice Y." */
-export function shortName(fullName = '') {
-  const parts = String(fullName).trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return parts[0] || 'Patient';
-  return `${parts[0]} ${parts.at(-1)[0].toUpperCase()}.`;
-}
+import { REVIEW_NOTIFICATION, shortName } from '../utils/review-author.js';
+
+export { shortName };   // used by the tests and other modules
 
 const publicDto = (r) => ({
   id: r.id, rating: r.rating, comment: r.comment, author: shortName(r.patient?.user?.fullName),
@@ -92,7 +90,9 @@ export async function save(user, doctorId, body) {
   if (created) {
     await Promise.all([
       activity.notify(doctor.user.id, {
-        title: 'New review', body: '{0} rated you {1} out of 5.', vars: { 0: shortName(review.patient.user.fullName), 1: body.rating },
+        title: REVIEW_NOTIFICATION, body: '{0} rated you {1} out of 5.',
+        // reviewId: lets the notification be removed if the patient deletes this review
+        vars: { 0: shortName(review.patient.user.fullName), 1: body.rating, reviewId: review.id },
         link: '/doctor/reviews', kind: body.rating >= 4 ? 'success' : 'info',
       }),
       activity.logActivity('{0} reviewed {1}', 'user', { 0: review.patient.user.fullName, 1: doctor.user.fullName }),
@@ -101,7 +101,7 @@ export async function save(user, doctorId, body) {
   return { review: { ...fullDto(review), patient: undefined }, created, doctor: { id: doctorId, rating: score.rating, reviewsCount: score.reviewsCount } };
 }
 
-/** DELETE /reviews/doctors/:doctorId – remove my review */
+/** DELETE /reviews/doctors/:doctorId – remove my review (and the doctor's notification about it) */
 export async function removeMine(user, doctorId) {
   const patient = await patientOf(user);
   const { removed, score } = await repo.remove(patient.id, doctorId);

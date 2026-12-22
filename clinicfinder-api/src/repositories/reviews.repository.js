@@ -1,5 +1,6 @@
 // reviews.repository.js – patients' ratings of doctors
 import { prisma } from '../config/prisma.js';
+import { REVIEW_NOTIFICATION, shortName } from '../utils/review-author.js';
 
 export const REVIEW_INCLUDE = {
   patient: { select: { id: true, user: { select: { id: true, fullName: true } } } },
@@ -42,11 +43,51 @@ export function upsert(patientId, doctorId, { rating, comment }) {
   });
 }
 
+/**
+ * Remove the doctors' "New review" notifications of reviews that are being deleted, so a doctor is not left with
+ * a notification that leads nowhere. Call inside the transaction that deletes the reviews.
+ * A notification is found by the review id kept in its vars; one written before the id was kept is matched by the
+ * patient's short name and its time (it was sent when the review was first written).
+ * @param reviews [{ id, createdAt, doctor: { userId }, patient: { user: { fullName } } }]
+ */
+export async function removeReviewNotifications(tx, reviews) {
+  let removed = 0;
+  for (const review of reviews) {
+    const sentAt = review.createdAt.getTime();
+    const author = shortName(review.patient.user.fullName);
+    const candidates = await tx.notification.findMany({
+      where: {
+        userId: review.doctor.userId, title: REVIEW_NOTIFICATION,
+        OR: [
+          { vars: { path: ['reviewId'], equals: review.id } },
+          { createdAt: { gte: new Date(sentAt - 10_000), lte: new Date(sentAt + 120_000) } },
+        ],
+      },
+      select: { id: true, vars: true },
+    });
+    const ids = candidates
+      .filter(({ vars }) => (vars?.reviewId != null ? vars.reviewId === review.id : vars?.[0] === author))
+      .map((n) => n.id);
+    if (ids.length) removed += (await tx.notification.deleteMany({ where: { id: { in: ids } } })).count;
+  }
+  return removed;
+}
+
+/** What removeReviewNotifications needs to know about a review */
+export const REVIEW_FOR_NOTIFICATION = {
+  id: true, createdAt: true, doctorId: true,
+  doctor: { select: { userId: true } }, patient: { select: { user: { select: { fullName: true } } } },
+};
+
+/** Delete a patient's review of a doctor, with the doctor's notification about it */
 export function remove(patientId, doctorId) {
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.review.deleteMany({ where: { patientId, doctorId } });
+    const review = await tx.review.findUnique({ where: { patientId_doctorId: { patientId, doctorId } }, select: REVIEW_FOR_NOTIFICATION });
+    if (!review) return { removed: 0, score: null };
+    await tx.review.delete({ where: { id: review.id } });
+    const notificationsRemoved = await removeReviewNotifications(tx, [review]);
     const score = await recomputeDoctorRating(tx, doctorId);
-    return { removed: count, score };
+    return { removed: 1, score, notificationsRemoved };
   });
 }
 
