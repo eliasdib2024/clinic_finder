@@ -14,7 +14,7 @@ const FONTS = { regular: `${FONT_DIR}DejaVuSans.ttf`, bold: `${FONT_DIR}DejaVuSa
 
 const C = { ink: '#1f2a2e', muted: '#66767a', teal: '#0f5e57', tealLight: '#2fb7a6', line: '#dfe7e5', soft: '#f2f7f6', rose: '#b4233a' };
 
-// Labels in the patient's language (Arabic readers get the English labels: the layout stays left-to-right)
+// Labels in the chosen language (en, fr, ar). The layout stays left-to-right; Arabic words are shaped and ordered by writeText.
 const LABELS = {
   en: {
     locale: 'en-GB', title: 'Prescription', order: 'Order of Physicians no.', tel: 'Tel.', patient: 'Patient', allergies: 'Known allergies',
@@ -30,14 +30,43 @@ const LABELS = {
     instructions: 'Instructions :', followUp: 'Visite de suivi', code: 'Code de vérification', verify: 'Vérifier sur {0}', signed: 'Signé électroniquement',
     footer: 'Émise avec ClinicFinder · {0} · page {1} sur {2}',
   },
+  ar: {
+    locale: 'ar-LB-u-nu-latn', title: 'وصفة طبية', order: 'رقم نقابة الأطباء', tel: 'هاتف', patient: 'المريض', allergies: 'الحساسية المعروفة',
+    none: 'لا توجد', years: '{0} سنة', female: 'أنثى', male: 'ذكر', blood: 'فئة الدم {0}', insurance: 'التأمين:', diagnosis: 'التشخيص',
+    notRecorded: 'غير مسجّل', medication: 'الدواء', dose: 'الجرعة', frequency: 'عدد المرات', duration: 'المدة',
+    instructions: 'التعليمات:', followUp: 'زيارة المتابعة', code: 'رمز التحقق', verify: 'تحقق على {0}', signed: 'موقّعة إلكترونيًا',
+    footer: 'صادرة عبر ClinicFinder · {0} · صفحة {1} من {2}',
+  },
 };
+
+// The usual frequencies and durations are stored in English: show them in the PDF's language
+const STANDARD = {
+  fr: {
+    'Once daily': 'Une fois par jour', 'Twice daily': 'Deux fois par jour', 'Three times daily': 'Trois fois par jour',
+    'Four times daily': 'Quatre fois par jour', 'Every 8 hours': 'Toutes les 8 heures', 'Every 12 hours': 'Toutes les 12 heures',
+    'At bedtime': 'Au coucher', 'As needed': 'Au besoin', 'Once weekly': 'Une fois par semaine',
+    '3 days': '3 jours', '5 days': '5 jours', '7 days': '7 jours', '10 days': '10 jours', '14 days': '14 jours',
+    '1 month': '1 mois', '3 months': '3 mois', Ongoing: 'Au long cours',
+  },
+  ar: {
+    'Once daily': 'مرة يوميًا', 'Twice daily': 'مرتين يوميًا', 'Three times daily': 'ثلاث مرات يوميًا',
+    'Four times daily': 'أربع مرات يوميًا', 'Every 8 hours': 'كل 8 ساعات', 'Every 12 hours': 'كل 12 ساعة',
+    'At bedtime': 'عند النوم', 'As needed': 'عند الحاجة', 'Once weekly': 'مرة أسبوعيًا',
+    '3 days': '3 أيام', '5 days': '5 أيام', '7 days': '7 أيام', '10 days': '10 أيام', '14 days': '14 يومًا',
+    '1 month': 'شهر واحد', '3 months': '3 أشهر', Ongoing: 'مستمر',
+  },
+};
+export const PDF_LANGUAGES = Object.keys(LABELS);
 const fill = (s, vars) => String(s).replace(/\{(\d)\}/g, (_, k) => vars[k] ?? '');
 
 // ---------------------------------------------------------------- right-to-left aware text
 
 const ARABIC = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;   // Hebrew + Arabic blocks
 const LATIN = /[A-Za-z\u00C0-\u024F]/;
-const strongDir = (w) => (ARABIC.test(w) ? 'rtl' : LATIN.test(w) ? 'ltr' : null);
+const DIGIT = /[0-9\u0660-\u0669\u06F0-\u06F9]/;
+// Numbers read left-to-right (a phone number or "500 mg" keeps its order inside an Arabic line);
+// a word with no letters or digits ("·", "—") has no direction of its own
+const strongDir = (w) => (ARABIC.test(w) ? 'rtl' : LATIN.test(w) || DIGIT.test(w) ? 'ltr' : null);
 
 /**
  * Writes text that may contain Arabic, wrapped to `width`. Returns the height used.
@@ -66,18 +95,24 @@ function writeText(doc, text, x, y, { width, font = 'regular', size = 10, color 
   }
   if (line.length) lines.push(line);
 
-  const paragraphDir = strongDir(words.find((w) => strongDir(w)) ?? '') ?? 'ltr';
+  // the line's direction comes from its first letter (Arabic or Latin) – a leading number ("22 كانون الأول") doesn't decide it
+  const letterDir = (w) => (ARABIC.test(w) ? 'rtl' : LATIN.test(w) ? 'ltr' : null);
+  const paragraphDir = letterDir(words.find((w) => letterDir(w)) ?? '') ?? 'ltr';
   const lineHeight = doc.currentLineHeight(true) + lineGap;
   lines.forEach((ws, i) => {
     // group words into runs of the same direction (words without letters join the run they are in)
+    // a word without direction takes the direction of its neighbours when they agree, else the paragraph's
+    const dirs = ws.map(strongDir);
+    const near = (k, step) => { for (let j = k + step; j >= 0 && j < dirs.length; j += step) if (dirs[j]) return dirs[j]; return null; };
     const runs = [];
-    for (const w of ws) {
-      const dir = strongDir(w) ?? runs.at(-1)?.dir ?? paragraphDir;
+    ws.forEach((w, k) => {
+      const before = near(k, -1); const after = near(k, 1);
+      const dir = dirs[k] ?? (before && before === after ? before : paragraphDir);
       if (runs.at(-1)?.dir === dir) runs.at(-1).words.push(w); else runs.push({ dir, words: [w] });
-    }
+    });
     const ordered = (paragraphDir === 'rtl' ? runs.reverse() : runs).flatMap((r) => (r.dir === 'rtl' ? [...r.words].reverse() : r.words));
     const total = ordered.reduce((sum, w, k) => sum + doc.widthOfString(w) + (k ? space : 0), 0);
-    let cx = align === 'right' ? x + width - total : x;
+    let cx = align === 'right' ? x + width - total : align === 'center' ? x + (width - total) / 2 : x;
     for (const w of ordered) {
       doc.text(w, cx, y + i * lineHeight, { lineBreak: false });
       cx += doc.widthOfString(w) + space;
@@ -111,10 +146,11 @@ const phoneText = (p) => {
 
 /**
  * Builds the PDF of a prescription (toPrescriptionDto shape) and resolves with its bytes.
- * language: 'en' | 'fr' (anything else → English labels)
+ * language: 'en' | 'fr' | 'ar' (anything else → English labels)
  */
 export function prescriptionPdf(rx, { language = 'en' } = {}) {
   const t = LABELS[language] ?? LABELS.en;
+  const std = (v) => STANDARD[language]?.[v] ?? v;
   const doc = new PDFDocument({
     size: 'A4', margin: 48, bufferPages: true,
     info: { Title: `${t.title} ${rx.code}`, Author: rx.doctor.name, Subject: rx.diagnosis, Creator: 'ClinicFinder' },
@@ -199,7 +235,7 @@ export function prescriptionPdf(rx, { language = 'en' } = {}) {
     let h = writeText(doc, m.name, cx, y, { width: cols[0].w - 16, font: 'bold', size: 10 });
     if (m.notes) writeText(doc, m.notes, cx, y + h + 3, { width: cols[0].w - 16, size: 8.5, color: C.muted });
     cx += cols[0].w;
-    for (const c of cols.slice(1)) { writeText(doc, m[c.key] || '—', cx, y, { width: c.w - 12, size: 10 }); cx += c.w; }
+    for (const c of cols.slice(1)) { writeText(doc, std(m[c.key]) || '—', cx, y, { width: c.w - 12, size: 10 }); cx += c.w; }
     y += rowH;
     rule(y - 6);
   }
@@ -244,8 +280,7 @@ export function prescriptionPdf(rx, { language = 'en' } = {}) {
     doc.switchToPage(range.start + i);
     doc.page.margins.bottom = 0;   // the footer sits inside the bottom margin: no new page for it
     const fy = doc.page.height - 40;
-    doc.font('regular').fontSize(7.5).fillColor(C.muted)
-      .text(fill(t.footer, { 0: rx.code, 1: i + 1, 2: range.count }), L, fy, { width: W, align: 'center', lineBreak: false });
+    writeText(doc, fill(t.footer, { 0: rx.code, 1: i + 1, 2: range.count }), L, fy, { width: W, size: 7.5, color: C.muted, align: 'center' });
   }
   doc.end();
   return done;

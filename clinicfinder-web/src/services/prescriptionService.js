@@ -28,8 +28,9 @@ export function listMyPrescriptions({ q = '' } = {}) {
  * Doctor only: emails the prescription to the patient as a PDF attachment.
  * Demo mode has no mail server: nothing is sent, the patient only gets an in-app notification.
  */
-export function emailPrescription(id) {
-  if (isApiConfigured()) return careApi.emailPrescription(id);
+/** language: 'en' | 'fr' | 'ar' – the language of the email and its PDF */
+export function emailPrescription(id, { language } = {}) {
+  if (isApiConfigured()) return careApi.emailPrescription(id, { language });
   return request((db) => {
     const user = requireUser(db, ['doctor']);
     const p = db.prescriptions.find((x) => x.id === id);

@@ -167,7 +167,8 @@ export async function create(user, { patientId, appointmentId, diagnosis, medica
  * POST /prescriptions/:id/email – the doctor who wrote the prescription emails it to the patient
  * as a PDF built from the database. Waits for the mail server: 502 when the email could not be sent.
  */
-export async function emailToPatient(user, id) {
+/** POST /prescriptions/:id/email – language: the doctor's choice (en | fr | ar), else the patient's own language */
+export async function emailToPatient(user, id, { language } = {}) {
   const p = await prisma.prescription.findUnique({ where: { id }, include: INCLUDE });
   if (!p || p.doctor.userId !== user.id) throw notFound('Prescription');
   const patient = await prisma.user.findUnique({
@@ -175,11 +176,12 @@ export async function emailToPatient(user, id) {
   });
   if (patient.status !== 'active') throw conflict('This patient’s account is not active, so the prescription cannot be emailed.');
 
+  const lang = language ?? patient.language ?? 'en';
   const rx = toPrescriptionDto(p);
-  const pdf = await prescriptionPdf(rx, { language: patient.language });
+  const pdf = await prescriptionPdf(rx, { language: lang });
   const fileName = prescriptionFileName(rx);
   try {
-    await sendPrescription(patient, {
+    await sendPrescription({ ...patient, language: lang }, {
       doctorName: rx.doctor.name, code: rx.code, date: rx.date, pdf, fileName,
       link: `${config.appUrl}/patient/prescriptions/${rx.id}`,
     });
@@ -197,5 +199,5 @@ export async function emailToPatient(user, id) {
   } catch (err) {
     logger.error({ prescriptionId: id, err }, 'prescription emailed, but the activity log / notification failed');
   }
-  return { sentTo: patient.email, fileName, code: rx.code };
+  return { sentTo: patient.email, fileName, code: rx.code, language: lang };
 }

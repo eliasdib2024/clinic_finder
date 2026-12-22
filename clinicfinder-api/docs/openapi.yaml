@@ -1009,11 +1009,22 @@ paths:
       description: |
         The API builds the PDF from the database (same content as the printed page: doctor, patient,
         diagnosis, medications, instructions, follow-up, verification code) and emails it to the patient's
-        account address, in the patient's language (labels in French for French accounts, otherwise English).
+        account address. `language` (en, fr or ar) chooses the language of the email and the PDF – the website sends the
+        language the doctor is using; without it, the patient's own language is used. Usual frequencies and durations
+        ("Twice daily", "7 days") are translated in the PDF; Arabic text is shaped and ordered right-to-left.
         File name: "PatientName_diagnosis.pdf". The patient also gets an in-app notification.
         Waits for the mail server: 502 when the email could not be sent.
         With MAIL_TRANSPORT=console nothing is sent: the email is printed in the API terminal and the PDF saved in the temp folder.
         Limits: the same prescription 3 times per 15 minutes; 30 emails per hour per doctor (429).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                language: { type: string, enum: [en, fr, ar], description: "Language of the email and the PDF (default: the patient's language)" }
       responses:
         "200":
           description: Sent

@@ -14,7 +14,7 @@ import { mountDocs } from './docs.js';
 
 export const app = express();
 
-app.set('trust proxy', 1);                 // behind the AWS load balancer: real client IP for rate limiting
+app.set('trust proxy', config.trustProxy); // 0 locally; 1 behind the AWS load balancer (TRUST_PROXY in .env)                // behind the AWS load balancer: real client IP for rate limiting
 app.use(helmet());                         // security headers
 app.use(cors({ origin: config.corsOrigins, exposedHeaders: ['X-Request-Id', 'Location'] }));
 app.use(compression());                    // gzip answers: /lookups carries every clinic in Lebanon

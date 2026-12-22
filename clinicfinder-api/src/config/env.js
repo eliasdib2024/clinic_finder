@@ -9,6 +9,9 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().startsWith('postgresql://', 'must start with postgresql://'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+    // How many proxies (load balancers) sit in front of the API. 0 = none: X-Forwarded-For is ignored.
+  // Set 1 only on AWS behind the load balancer, so rate limits see the real client IP.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 
   // Password hashing: bcrypt cost + a secret "pepper" mixed into every password before hashing.
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
@@ -73,6 +76,7 @@ export const config = Object.freeze({
   port: env.PORT,
   logLevel: env.LOG_LEVEL,
   databaseUrl: env.DATABASE_URL,
+  trustProxy: env.TRUST_PROXY,
   corsOrigins: env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
   password: { rounds: env.BCRYPT_ROUNDS, pepper: env.PASSWORD_PEPPER },
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN, rememberExpiresIn: env.JWT_REMEMBER_EXPIRES_IN },

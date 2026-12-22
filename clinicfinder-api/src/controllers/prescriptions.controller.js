@@ -18,5 +18,5 @@ export async function create(req, res) {
 }
 
 export async function emailToPatient(req, res) {
-  res.json(await prescriptions.emailToPatient(req.user, req.params.id));
+  res.json(await prescriptions.emailToPatient(req.user, req.params.id, req.body ?? {}));
 }

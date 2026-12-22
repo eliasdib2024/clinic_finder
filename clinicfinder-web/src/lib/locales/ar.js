@@ -1863,4 +1863,5 @@ export default {
   "At most 30 allergies.": "30 نوعاً من الحساسية كحد أقصى.",
   "At most 20 medications.": "20 دواءً كحد أقصى.",
   "{0} was deactivated by an administrator": "عطّل أحد المسؤولين حساب {0}",
+  "Language of the email and the PDF": "لغة البريد الإلكتروني وملف PDF",
 };

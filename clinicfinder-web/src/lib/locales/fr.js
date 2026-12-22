@@ -1863,4 +1863,5 @@ export default {
   "At most 30 allergies.": "30 allergies maximum.",
   "At most 20 medications.": "20 médicaments maximum.",
   "{0} was deactivated by an administrator": "{0} a été désactivé par un administrateur",
+  "Language of the email and the PDF": "Langue de l’e-mail et du PDF",
 };

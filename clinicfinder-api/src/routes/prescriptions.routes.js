@@ -5,7 +5,7 @@ import { authenticate, requireVerifiedEmail } from '../middleware/authenticate.j
 import { authorize } from '../middleware/authorize.js';
 import { emailPrescriptionLimiter } from '../middleware/rate-limit.js';
 import { idParams } from '../validation/common.schemas.js';
-import { createPrescriptionBody, listPrescriptionsQuery, codeParams } from '../validation/prescriptions.schemas.js';
+import { createPrescriptionBody, listPrescriptionsQuery, codeParams, emailPrescriptionBody } from '../validation/prescriptions.schemas.js';
 
 export const prescriptionsRouter = Router();
 
@@ -17,4 +17,4 @@ prescriptionsRouter.get('/', authorize('patient', 'doctor', 'admin'), validate({
 prescriptionsRouter.post('/', authorize('doctor'), requireVerifiedEmail, validate({ body: createPrescriptionBody }), prescriptions.create);                  // C
 prescriptionsRouter.get('/:id', validate({ params: idParams }), prescriptions.getOne);                                                 // R – one
 // The doctor emails the prescription (as a PDF) to the patient
-prescriptionsRouter.post('/:id/email', authorize('doctor'), validate({ params: idParams }), emailPrescriptionLimiter, prescriptions.emailToPatient);
+prescriptionsRouter.post('/:id/email', authorize('doctor'), validate({ params: idParams, body: emailPrescriptionBody }), emailPrescriptionLimiter, prescriptions.emailToPatient);

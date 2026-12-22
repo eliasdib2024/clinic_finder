@@ -137,7 +137,7 @@ export const createPrescription = ({ patientId, appointmentId, diagnosis, medica
 });
 
 /** The doctor emails the prescription to the patient (a PDF built by the API) → { sentTo, fileName, code } */
-export const emailPrescription = (id) => api(() => http.post(`/prescriptions/${num(id)}/email`));
+export const emailPrescription = (id, { language } = {}) => api(() => http.post(`/prescriptions/${num(id)}/email`, language ? { language } : {}));
 
 // ---- the doctor's patients
 export const listMyPatients = () => api(async () => (await http.get('/doctors/me/patients')).items.map((p) => ({

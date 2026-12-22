@@ -28,3 +28,9 @@ export const listPrescriptionsQuery = z.object({ q: z.string().trim().max(100).o
 export const codeParams = z.object({
   code: z.string().trim().toUpperCase().regex(/^RX-[A-Z0-9]{4}-\d{2}$/, 'Codes look like RX-AB12-34.'),
 });
+
+// POST /prescriptions/:id/email – the language of the email and the PDF (the page language the doctor is using);
+// without it, the patient's own language is used
+export const emailPrescriptionBody = z.object({
+  language: z.enum(['en', 'fr', 'ar'], { error: 'Choose English, French or Arabic.' }).optional(),
+}).strict();
