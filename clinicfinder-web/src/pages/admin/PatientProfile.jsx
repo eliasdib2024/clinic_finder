@@ -1,4 +1,4 @@
-import { tx } from '../../lib/i18n';
+import { tx, LANGS } from '../../lib/i18n';
 import { useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarCheck, CalendarClock, FileText, Stethoscope, AlertTriangle, Mail, Phone, HeartPulse, User } from 'lucide-react';
 import { Avatar, Badge, Button, ErrorState, Skeleton, StatusBadge, EmptyState } from '../../components/ui';
@@ -9,7 +9,6 @@ import { formatLebanesePhone } from '../../lib/validators';
 
 // Admin → Users → a patient: the account, the health profile and the history of visits and prescriptions.
 const ACCOUNT_TONE = { active: 'teal', suspended: 'rose', deactivated: 'slate' };
-const LANGUAGES = { en: 'English', fr: 'French', ar: 'Arabic' };
 const age = (dob) => (dob ? Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)) : null);
 const day = (iso) => formatDate(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -73,7 +72,7 @@ export default function AdminPatientProfile() {
             <Row label="Gender">{u.gender ? tx(u.gender.name) : null}</Row>
             <Row label="Date of birth">{p.dob ? `${day(p.dob)} · ${tx('{0} years', { 0: age(p.dob) })}` : null}</Row>
             <Row label="Location">{p.city ? `${tx(p.city.name)}${p.governorate ? `, ${tx(p.governorate.name)}` : ''}` : null}</Row>
-            <Row label="Language">{tx(LANGUAGES[u.language] || u.language)}</Row>
+            <Row label="Language">{LANGS.find((l) => l.id === u.language)?.label ?? u.language}</Row>
             <Row label="Emergency contact">{p.emergencyContact || null}</Row>
             <Row label="Member since">{day(u.createdAt.slice(0, 10))}</Row>
             <Row label="Health profile">{['done', 'completed'].includes(p.onboarding) ? tx('Completed') : tx('Not completed yet')}</Row>

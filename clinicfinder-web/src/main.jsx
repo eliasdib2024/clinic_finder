@@ -21,13 +21,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <MotionConfig reducedMotion="user">
         <ToastProvider>
           <I18nProvider>
-            <AuthProvider>
-              <CatalogProvider>
+            {/* The catalog (reference tables from the database) loads first: the signed-in user's data refers to it */}
+            <CatalogProvider>
+              <AuthProvider>
                 <LanguageScope>
                   <App />
                 </LanguageScope>
-              </CatalogProvider>
-            </AuthProvider>
+              </AuthProvider>
+            </CatalogProvider>
           </I18nProvider>
         </ToastProvider>
       </MotionConfig>

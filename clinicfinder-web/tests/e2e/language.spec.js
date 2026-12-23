@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { signIn, ACCOUNTS } from './helpers';
 
 test('choosing French before signing in keeps the whole app in French', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: /Language/ }).click();
   await page.getByRole('menuitemradio', { name: 'Français' }).click();
   await expect(page.getByRole('heading', { name: 'Se connecter' })).toBeVisible();
-  await page.locator('.demo-box button').first().click(); // patient demo account (English in its profile)
+  await signIn(page, ACCOUNTS.LangPatient);   // the account's own language is English
   await expect(page).toHaveURL(/\/patient$/);
   await expect(page.getByRole('link', { name: 'Trouver un médecin' }).first()).toBeVisible();
   await expect(page.getByText('Prochain rendez-vous')).toBeVisible();
@@ -18,8 +19,7 @@ test('choosing French before signing in keeps the whole app in French', async ({
 });
 
 test('switching to Arabic flips the layout and translates the dashboard', async ({ page }) => {
-  await page.goto('/login');
-  await page.locator('.demo-box button').nth(1).click(); // doctor
+  await signIn(page, ACCOUNTS.LangDoctor);
   await expect(page).toHaveURL(/\/doctor$/);
   await page.getByRole('button', { name: /Language/ }).click();
   await page.getByRole('menuitemradio', { name: 'العربية' }).click();

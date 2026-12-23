@@ -6,19 +6,17 @@ import { Button, EmptyState, ErrorState, SkeletonRows } from '../../components/u
 import { ReviewSummary, ReviewItem } from '../../components/shared/Reviews';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { receivedReviews } from '../../services/api/reviewsApi';
-import { isApiConfigured } from '../../services/http';
 
 export default function DoctorReviews() {
   useDocumentTitle(tx('Reviews'));
   const [pageNo, setPageNo] = useState(1);
-  const { data, loading, error, reload } = useAsync(() => (isApiConfigured() ? receivedReviews({ page: pageNo, pageSize: 20 }) : Promise.resolve(null)), [pageNo]);
+  const { data, loading, error, reload } = useAsync(() => receivedReviews({ page: pageNo, pageSize: 20 }), [pageNo]);
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
       <div className="page-head" style={{ marginBottom: 0 }}>
         <div><h1>{tx('Reviews')}</h1><p>{tx('What your patients say after their visits. Your score is the average of the visible reviews.')}</p></div>
       </div>
-      {!isApiConfigured() ? <div className="panel"><EmptyState icon={Star} title={tx('Reviews need the ClinicFinder server')} /></div>
-        : error ? <ErrorState error={error} onRetry={reload} />
+      {error ? <ErrorState error={error} onRetry={reload} />
         : loading && !data ? <div className="panel panel-pad"><SkeletonRows rows={4} /></div>
         : data.summary.count === 0 && data.total === 0 ? (
           <div className="panel"><EmptyState icon={Star} title={tx('No reviews yet')}>{tx('Patients can rate you after a visit you marked as completed. They get a reminder when you do.')}</EmptyState></div>

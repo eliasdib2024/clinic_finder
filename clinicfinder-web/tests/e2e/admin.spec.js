@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAs, toast } from './helpers';
+import { loginAs, toast, signIn, ACCOUNTS } from './helpers';
 
 test('admin approves and rejects doctor applications', async ({ page }) => {
   await loginAs(page, 'Admin');
@@ -15,7 +15,7 @@ test('admin approves and rejects doctor applications', async ({ page }) => {
   await expect(page.locator('.appt-card')).toHaveCount(1);
   // approved doctor is now searchable
   await page.goto('/find?q=Sana');
-  await expect(page.getByText('Dr. Sana Itani')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dr. Sana Itani', exact: true })).toBeVisible();
 });
 
 test('admin suspends a user, who can no longer sign in', async ({ page }) => {
@@ -30,7 +30,7 @@ test('admin suspends a user, who can no longer sign in', async ({ page }) => {
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('button', { name: 'Patient', exact: true }).click();
+  await signIn(page, ACCOUNTS.Nadine);
   await expect(page.getByRole('alert').filter({ hasText: 'suspended' })).toBeVisible();
 });
 
@@ -52,6 +52,7 @@ test('admin creates a clinic with validation', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create clinic' }).click();
   await expect(dialog.getByText('Enter the clinic name (3+ characters).')).toBeVisible();
   await dialog.getByLabel('Clinic name').fill('Harbour Family Clinic');
+  await dialog.getByLabel('Type').selectOption('Medical center');   // the clinic_types table
   await dialog.getByLabel('Governorate').selectOption('south');
   await dialog.getByLabel('City').selectOption('Tyre');
   await dialog.getByLabel('Street address').fill('Port road, Bldg 7');

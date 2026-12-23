@@ -66,7 +66,8 @@ export default function Landing() {
       const bySpec = {};
       items.forEach((d) => { bySpec[d.specialtyId] = (bySpec[d.specialtyId] || 0) + 1; });
       const today = items.filter((d) => d.nextAvailable && diffDays(d.nextAvailable.date, todayISO()) < 7).length;
-      setCounts({ doctors: total, bySpec, rating: items.reduce((s, d) => s + d.rating, 0) / (items.length || 1), today });
+      const rated = items.filter((d) => d.reviewsCount > 0);   // doctors without reviews don't pull the average down
+      setCounts({ doctors: total, bySpec, rating: rated.reduce((s, d) => s + d.rating, 0) / (rated.length || 1), today });
     }).catch(() => {});
   }, []);
 

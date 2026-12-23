@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { Button, Select, Badge, EmptyState, ErrorState, Input, SkeletonRows, Skeleton } from '../ui';
 import { useDebounce } from '../../hooks';
-import { isApiConfigured } from '../../services/http';
+import { useCatalog } from '../../context/CatalogContext';
 import { loadLookups } from '../../services/api/lookups';
 import { nearbyClinics } from '../../services/api/nearbyApi';
 import { getCurrentPosition, locationPermission, formatDistance, directionsUrl, inLebanon } from '../../lib/geo';
@@ -25,14 +25,7 @@ export const MapBox = (props) => (
 );
 
 export const RADII = [2, 5, 10, 25, 50, 100];
-const CLINIC_TYPES = [
-  { value: '', label: 'All places' },
-  { value: 'hospital', label: 'Hospitals' },
-  { value: 'medical-center', label: 'Medical centers' },
-  { value: 'polyclinic', label: 'Polyclinics' },
-  { value: 'private', label: 'Doctors’ offices' },
-  { value: 'dental', label: 'Dental clinics' },
-];
+// Map icon per clinic type (by the clinic_types name); a type added later gets the general clinic icon
 const TYPE_KIND = { Hospital: 'hospital', 'Dental clinic': 'dental', 'Private clinic': 'office', Polyclinic: 'clinic', 'Medical center': 'clinic' };
 const TYPE_ICON = { hospital: Hospital, dental: Smile, office: Stethoscope, clinic: Building2 };
 
@@ -84,7 +77,7 @@ export function useOrigin() {
 
   // Locate at once when the user already allowed it on an earlier visit
   useEffect(() => {
-    if (!origin && isApiConfigured()) locationPermission().then((s) => { if (s === 'granted') locate(); });
+    if (!origin) locationPermission().then((s) => { if (s === 'granted') locate(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -123,7 +116,6 @@ function AreaPicker({ onPick, onCancel }) {
 /** Where searches are measured from. Without a point: an invitation to share the location or pick a town. */
 export function LocationBar({ origin, setOrigin, locate, locating, geoError }) {
   const [picking, setPicking] = useState(false);
-  if (!isApiConfigured()) return null;
   const error = geoError && (
     <div className="banner warning" role="alert" style={{ marginTop: 12 }}><MapPinOff aria-hidden /><div>{tx(GEO_ERRORS[geoError] || GEO_ERRORS.unavailable)}</div></div>
   );
@@ -194,6 +186,7 @@ function ClinicItem({ c, selected, onSelect }) {
 
 /** Real clinics, hospitals and dental clinics around `origin`, nearest first, list + map. */
 export function NearbyClinics({ origin, setOrigin }) {
+  const { clinicTypes } = useCatalog();   // the clinic_types table
   const [radius, setRadius] = useState(10);
   const [type, setType] = useState('');
   const [name, setName] = useState('');
@@ -206,7 +199,7 @@ export function NearbyClinics({ origin, setOrigin }) {
     if (!origin) return;
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const data = await nearbyClinics({ latitude: origin.latitude, longitude: origin.longitude, radiusKm: radius, type: type || undefined, q: q || undefined });
+      const data = await nearbyClinics({ latitude: origin.latitude, longitude: origin.longitude, radiusKm: radius, typeId: type || undefined, q: q || undefined });
       setState({ loading: false, error: null, data });
     } catch (error) { setState({ loading: false, error, data: null }); }
   }, [origin, radius, type, q]);
@@ -223,9 +216,6 @@ export function NearbyClinics({ origin, setOrigin }) {
     listRef.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
 
-  if (!isApiConfigured()) {
-    return <div className="panel"><EmptyState icon={MapPinOff} title={tx('The map needs the ClinicFinder server')}>{tx('Set VITE_API_URL to the API address to search real clinics and doctors around you.')}</EmptyState></div>;
-  }
   if (!origin) {
     return <div className="panel"><EmptyState icon={MapPin} title={tx('Find care near you')}>{tx('Share your location or choose your area above to see the closest clinics and hospitals.')}</EmptyState></div>;
   }
@@ -238,7 +228,7 @@ export function NearbyClinics({ origin, setOrigin }) {
         </p>
         <div className="near-filters">
           <Input icon={Search} type="search" value={name} onChange={(e) => setName(e.target.value)} placeholder={tx('Clinic name')} aria-label={tx('Search by clinic name')} style={{ minWidth: 180 }} />
-          <Select aria-label={tx('Type of place')} value={type} onChange={(e) => setType(e.target.value)} options={CLINIC_TYPES.map((t) => ({ value: t.value, label: tx(t.label) }))} />
+          <Select aria-label={tx('Type of place')} value={type} onChange={(e) => setType(e.target.value)} placeholder={tx('All places')} options={clinicTypes.map((t) => ({ value: String(t.id), label: tx(t.name) }))} />
           <Select aria-label={tx('Distance')} value={String(radius)} onChange={(e) => setRadius(Number(e.target.value))} options={RADII.map((r) => ({ value: String(r), label: tx('Within {0} km', { 0: r }) }))} />
         </div>
       </div>

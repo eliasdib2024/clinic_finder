@@ -11,7 +11,6 @@ import { formatDate, formatTime, dateTime, now } from '../../lib/dates';
 import { Stars, ReviewModal } from '../../components/shared/Reviews';
 import { myReviews } from '../../services/api/reviewsApi';
 import { apiIdOfPublicDoctor } from '../../services/api/bridge';
-import { isApiConfigured } from '../../services/http';
 
 export default function PatientAppointments() {
   useDocumentTitle(tx('My appointments'));
@@ -26,7 +25,6 @@ export default function PatientAppointments() {
   const [reviews, setReviews] = useState({ byDoctor: {}, reviewable: [] });
   const [rating, setRating] = useState(null);   // { apiId, name }
   const loadReviews = useCallback(() => {
-    if (!isApiConfigured()) return;
     myReviews().then((r) => setReviews({ byDoctor: Object.fromEntries(r.items.map((x) => [x.doctor.id, x])), reviewable: r.reviewable })).catch(() => {});
   }, []);
   useEffect(() => { loadReviews(); }, [loadReviews]);

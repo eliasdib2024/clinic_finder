@@ -129,6 +129,7 @@ users: 0
 | `npm run test-doctors:reviews` | Local testing only: adds 10 fictional patients with completed visits and 31 reviews of the test doctors (password `Patient@Test2026`) |
 | `npm run test-doctors:remove` | Removes every `@test.clinicfinder.invalid` account with its visits, prescriptions and reviews |
 | `npm run mail:test -- you@example.com` | Sends one test email with the `.env` mail settings |
+| `npm run db:e2e` | Automated browser tests only: empties a **test** database (`E2E_DATABASE_URL`, its name must end in `_test`) and fills it with fixed test accounts. Run by the website's `npm run test:e2e` |
 
 ---
 
@@ -328,6 +329,15 @@ npm run lint:api     # OK: ClinicFinder API v1.0.0 – 22 paths, 27 operations
   - Deleting a user removes their patient or doctor profile and their notifications.
   - Appointments and prescriptions are **protected** (`RESTRICT`), so medical records can't be deleted by accident.
   - Lookup rows (cities, specialties, insurances…) can't be deleted while they are still in use.
+
+### Reference data comes from the database
+
+Every list the website offers (specialties, insurances, languages, governorates and cities, clinic types, blood types,
+genders, medicines, frequencies) is a table, seeded by `npm run db:seed` and served by `GET /lookups`. Two exceptions
+stay in the code, on purpose, with no table: the prescription **durations** (the website's `lib/constants.js`) and the
+**allergy dictionary** (`src/utils/allergies.js`, with the same copy in the website's `lib/allergies.js`).
+`slotLengths` in `/lookups` is a rule of the booking engine (`src/utils/slots.js`): the website gets it from the API so
+both always agree.
 
 ### Changing the schema
 

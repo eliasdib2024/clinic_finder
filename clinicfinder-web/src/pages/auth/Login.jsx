@@ -1,21 +1,14 @@
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Mail, Lock, UserRound, Stethoscope, ShieldCheck } from 'lucide-react';
+import { Mail, Lock } from 'lucide-react';
 import { Button, Field, Input, PasswordInput, Checkbox } from '../../components/ui';
 import { useAuth, homeFor } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
-import { isApiConfigured } from '../../services/http';
-import { DEMO_DATA } from '../../services/seed';
 import { email as vEmail, required, validate } from '../../lib/validators';
 import { getLastEmail, setLastEmail } from '../../lib/lastEmail';
 
-const DEMO = [
-  { role: 'Patient', email: 'patient@clinicfinder.lb', password: 'Patient@123', icon: UserRound },
-  { role: 'Doctor', email: 'doctor@clinicfinder.lb', password: 'Doctor@123', icon: Stethoscope },
-  { role: 'Admin', email: 'admin@clinicfinder.lb', password: 'Admin@123', icon: ShieldCheck },
-];
 
 export default function Login() {
   useDocumentTitle(tx('Sign in'));
@@ -80,16 +73,6 @@ export default function Login() {
         {formError && <div className="banner danger" role="alert">{formError}</div>}
         <Button type="submit" size="lg" block loading={busy}>{tx('Sign in')}</Button>
       </form>
-      {/* Demo accounts exist only in the browser mock, not in the real database */}
-      {DEMO_DATA && !isApiConfigured() && (
-      <div className="demo-box">
-        <div className="small strong" style={{ marginBottom: 4 }}>{tx('Try a demo account')}</div>
-        <p className="tiny muted" style={{ marginBottom: 10 }}>{tx('Demo sign-in runs in your browser only — it isn’t production security.')}</p>
-        <div className="row wrap" style={{ '--gap': '8px' }}>
-          {DEMO.map((d) => <Button key={d.role} variant="secondary" size="sm" icon={d.icon} disabled={busy} onClick={() => { setValues({ email: d.email, password: d.password, remember: true }); doLogin({ email: d.email, password: d.password, remember: true }); }}>{tx(d.role)}</Button>)}
-        </div>
-      </div>
-      )}
       <p className="small muted" style={{ textAlign: 'center' }}>{tx('New to ClinicFinder?')}{' '}<Link to="/signup" className="strong">{tx('Create an account')}</Link></p>
     </div>
   );

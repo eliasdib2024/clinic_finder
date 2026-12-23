@@ -1864,4 +1864,10 @@ export default {
   "At most 20 medications.": "20 دواءً كحد أقصى.",
   "{0} was deactivated by an administrator": "عطّل أحد المسؤولين حساب {0}",
   "Language of the email and the PDF": "لغة البريد الإلكتروني وملف PDF",
+  // Loading the reference lists from the API
+  "The ClinicFinder server is not configured": "خادم ClinicFinder غير مُعدّ",
+  "Set VITE_API_URL in the website’s .env file (for example http://localhost:3000/api/v1) and restart it.": "اضبط VITE_API_URL في ملف ‎.env‎ الخاص بالموقع (مثلًا http://localhost:3000/api/v1) ثم أعد تشغيله.",
+  "Can’t reach the ClinicFinder server": "تعذّر الوصول إلى خادم ClinicFinder",
+  "Check that the API is running, then try again.": "تأكد من أن الـ API قيد التشغيل، ثم حاول مجددًا.",
+  "Loading…": "جارٍ التحميل…",
 };

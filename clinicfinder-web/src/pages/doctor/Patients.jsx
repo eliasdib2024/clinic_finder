@@ -8,10 +8,12 @@ import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { getMyPatients, getPatientRecord } from '../../services/doctorService';
 import { formatDate, formatTime, relativeDay } from '../../lib/dates';
 import { formatLebanesePhone } from '../../lib/validators';
+import { useCatalog } from '../../context/CatalogContext';
 
 const age = (dob) => (dob ? Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)) : null);
 
 function RecordDrawer({ patientId, onClose }) {
+  const { genderName } = useCatalog();   // the genders table
   const { data, loading, error } = useAsync(() => (patientId ? getPatientRecord(patientId) : Promise.resolve(null)), [patientId]);
   const [tab, setTab] = useState('visits');
   const p = data?.patient;
@@ -22,7 +24,7 @@ function RecordDrawer({ patientId, onClose }) {
         <div className="stack" style={{ '--gap': '20px' }}>
           <div className="row" style={{ '--gap': '14px' }}>
             <Avatar name={p.name} size={60} />
-            <div><h3 style={{ fontSize: 19 }}>{p.name}</h3><div className="small muted">{[age(p.dob) && tx('{0} years', { 0: age(p.dob) }), p.gender === 'f' ? tx('Female') : p.gender === 'm' ? tx('Male') : null].filter(Boolean).join(' · ')}</div></div>
+            <div><h3 style={{ fontSize: 19 }}>{p.name}</h3><div className="small muted">{[age(p.dob) && tx('{0} years', { 0: age(p.dob) }), genderName(p.gender)].filter(Boolean).join(' · ')}</div></div>
           </div>
           {p.allergies.length > 0 && <div className="banner danger"><AlertTriangle aria-hidden /><div><strong>{tx('Allergies')}</strong>{p.allergies.map((x) => tx(x)).join(', ')}</div></div>}
           <div className="grid grid-2" style={{ '--gap': '10px' }}>

@@ -12,6 +12,7 @@
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:e2e": "node scripts/e2e-seed.js",
     "db:studio": "prisma studio",
     "db:test": "node scripts/test-db.js",
     "db:check": "node scripts/check-db.js",

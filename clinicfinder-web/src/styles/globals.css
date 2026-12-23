@@ -1013,3 +1013,9 @@ tr.is-muted td { opacity: .6; }
 .legal-foot { border-top: 1px solid var(--mist); padding-top: 18px; margin-top: 28px; }
 @media (max-width: 860px) { .legal-layout { grid-template-columns: minmax(0, 1fr); } .legal-toc { position: static; } }
 @media print { .legal-layout { display: block; } .legal-body { max-width: none; } }
+
+/* Shown before the catalog (reference lists from the database) has loaded, or when the API can't be reached */
+.catalog-gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg, #f6f8f8); }
+.catalog-gate-card { max-width: 460px; text-align: center; display: grid; gap: 12px; justify-items: center; }
+.catalog-gate-card h1 { font-size: 1.25rem; margin: 0; }
+.catalog-gate-card p { margin: 0; color: var(--muted, #5b6b6b); }

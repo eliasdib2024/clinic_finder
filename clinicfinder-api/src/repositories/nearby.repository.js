@@ -6,11 +6,12 @@ import { VISIBLE_DOCTOR, PUBLIC_DOCTOR_INCLUDE } from './includes.js';
 const inBox = (box) => ({ latitude: { gte: box.minLat, lte: box.maxLat }, longitude: { gte: box.minLng, lte: box.maxLng } });
 
 // Clinics in the box: by their own pin, or – for a clinic without a map position yet – by its town centre
-export function clinicsInBox(box, { clinicTypeDesc, q } = {}) {
+export function clinicsInBox(box, { clinicTypeDesc, clinicTypeId, q } = {}) {
   return prisma.clinic.findMany({
     where: {
       OR: [inBox(box), { latitude: null, city: inBox(box) }],
       ...(clinicTypeDesc && { clinicType: { desc: clinicTypeDesc } }),
+      ...(clinicTypeId && { clinicTypeId }),
       ...(q && { name: { contains: q, mode: 'insensitive' } }),
     },
     include: {

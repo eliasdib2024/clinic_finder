@@ -2,7 +2,7 @@
 import { http, setApiToken, getApiToken, replaceApiToken } from '../http';
 import { ApiError } from '../db';
 import { tx, getLang } from '../../lib/i18n';
-import { mirrorUser, closeMockSession } from './bridge';
+import { mirrorUser, closeLocalSession } from './bridge';
 import { specialtyIdFor, cityIdFor, bloodTypeIdFor, insuranceIdFor } from './lookups';
 import { SUPPORT_EMAIL } from '../../lib/constants';
 
@@ -62,13 +62,13 @@ export async function signup(data) {
 
 /** The signed-in user, or null when there is no (valid) token. */
 export async function me() {
-  if (!getApiToken()) { await closeMockSession(); return null; }
+  if (!getApiToken()) { await closeLocalSession(); return null; }
   try {
     return await mirrorUser(await http.get('/auth/me'));
   } catch (err) {
     if (err.status === 401 || err.status === 403) {   // expired token or suspended account
       setApiToken(null);
-      await closeMockSession();
+      await closeLocalSession();
       return null;
     }
     throw translated(err);
@@ -77,7 +77,7 @@ export async function me() {
 
 export async function logout() {
   setApiToken(null);          // the token is simply forgotten (it expires on its own)
-  await closeMockSession();
+  await closeLocalSession();
   return true;
 }
 
@@ -171,7 +171,7 @@ export async function resetPassword(resetToken, password) {
   try {
     await http.post('/auth/reset-password', { resetToken, password }, { fieldMap: { password: 'pw' } });
     setApiToken(null);            // a token stored in this browser is no longer valid either
-    await closeMockSession();
+    await closeLocalSession();
     return { ok: true };
   } catch (err) { throw translated(err); }
 }

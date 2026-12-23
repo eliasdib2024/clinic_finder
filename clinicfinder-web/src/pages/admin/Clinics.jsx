@@ -6,7 +6,6 @@ import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listClinics, createClinic, updateClinic, deleteClinic } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
 import { useCatalog } from '../../context/CatalogContext';
-import { CLINIC_TYPES } from '../../lib/constants';
 import { lebanesePhone, formatLebanesePhone } from '../../lib/validators';
 import { getCurrentPosition, inLebanon } from '../../lib/geo';
 
@@ -14,10 +13,10 @@ const LeafletMap = lazy(() => import('../../components/shared/LeafletMap'));
 const MapBox = (props) => <Suspense fallback={<Skeleton h={props.height ?? 260} r={16} />}><LeafletMap {...props} /></Suspense>;
 const validUrl = (v) => !v || /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v.trim());
 
-const EMPTY = { name: '', type: 'medical-center', governorate: '', city: '', address: '', phone: '', location: null, website: '', openingHours: '' };
+const EMPTY = { name: '', type: '', governorate: '', city: '', address: '', phone: '', location: null, website: '', openingHours: '' };
 
 function ClinicForm({ open, initial, onClose, onSaved }) {
-  const { governorates: GOVERNORATES, citiesOf, cityCentre } = useCatalog();   // governorates and cities from the database (Admin → Places)
+  const { governorates: GOVERNORATES, citiesOf, cityCentre, clinicTypes } = useCatalog();   // places and clinic types from the database
   const toast = useToast();
   const [v, setV] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -58,7 +57,7 @@ function ClinicForm({ open, initial, onClose, onSaved }) {
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>{tx('Cancel')}</Button><Button onClick={save} loading={busy}>{initial ? tx('Save changes') : tx('Create clinic')}</Button></>}>
       <form className="stack" onSubmit={save} noValidate>
         <Field label={tx('Clinic name')} error={errors.name} required><Input value={v.name} onChange={set('name')} data-autofocus /></Field>
-        <Field label={tx('Type')} error={errors.type} required><Select value={v.type} onChange={set('type')} options={CLINIC_TYPES} /></Field>
+        <Field label={tx('Type')} error={errors.type} required><Select value={v.type} onChange={set('type')} placeholder={tx('Choose')} options={clinicTypes.map((t) => t.name)} /></Field>
         <div className="grid grid-2" style={{ '--gap': '14px' }}>
           <Field label={tx('Governorate')} error={errors.governorate} required><Select value={v.governorate} onChange={set('governorate')} placeholder={tx('Select')} options={GOVERNORATES} /></Field>
           <Field label={tx('City')} error={tx(errors.city)} required><Select value={tx(v.city)} onChange={set('city')} placeholder={v.governorate ? tx('Select') : tx('Governorate first')} disabled={!v.governorate} options={citiesOf(v.governorate)} /></Field>
@@ -129,7 +128,7 @@ export default function AdminClinics() {
                 {items.map((c) => (
                   <tr key={c.id}>
                     <td className="cell-main"><span className="row" style={{ '--gap': '10px' }}><span className="kpi-ic tone-blue" style={{ width: 34, height: 34 }}><Building2 size={16} aria-hidden /></span><span><span className="strong" style={{ display: 'block' }}><bdi>{c.name}</bdi></span><span className="tiny muted"><bdi>{c.address}</bdi></span></span></span></td>
-                    <td data-label={tx('Type')}><Badge tone="slate">{tx(CLINIC_TYPES.find((t) => t.id === c.type)?.name)}</Badge></td>
+                    <td data-label={tx('Type')}><Badge tone="slate">{tx(c.type)}</Badge></td>
                     <td data-label={tx('Location')}><span className="row wrap" style={{ '--gap': '6px' }}><MapPin size={14} className="muted" />{tx(c.city)}, {tx(governorateName(c.governorate))}{!c.location && <Badge tone="amber" title={tx('Not on the map yet: edit the clinic to pin it.')}>{tx('No map pin')}</Badge>}</span></td>
                     <td data-label={tx('Phone')} className="nowrap"><span className="row" style={{ '--gap': '6px' }}><Phone size={14} className="muted" /><bdi dir="ltr">{formatLebanesePhone(c.phone)}</bdi></span></td>
                     <td data-label={tx('Doctors')} className="tnum">{c.doctors}</td>

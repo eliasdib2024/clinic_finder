@@ -1,9 +1,8 @@
-// Bridge between the real API and the pages that still run on the browser mock.
+// Bridge: turns API answers into the shape the pages use, and keeps them in the browser copy (services/db.js).
 //
-// Sign-up, sign-in and the health profile now go to clinicfinder-api. The other pages (search, booking,
-// prescriptions, admin…) still read the local mock store until they are migrated module by module.
-// So after every successful API sign-in, the signed-in user is copied into the mock store and a mock
-// session is opened. When a module moves to the API, it simply stops reading the mock.
+// After a sign-in, the signed-in user from the API is copied there and this tab points to that copy.
+// Doctors found in a search, doctor applications (admin) and user lists are copied the same way, so the
+// profile, booking and admin pages can share them. Every value comes from the API – nothing is invented.
 import { request, newId, setToken, getToken } from '../db';
 import { publicUser } from '../serializers';
 import { defaultSchedule } from '../../lib/schedule';
@@ -42,7 +41,7 @@ function patientFrom(p) {
  * was recreated – ids start again at 1), then by email. A user who is not a doctor never keeps a doctor
  * profile in the browser copy, so they can never appear in the doctors' verification list.
  */
-function upsertMockUser(db, apiUser) {
+function upsertUserCopy(db, apiUser) {
   const email = apiUser.email.toLowerCase();
   const samePerson = (u) => u.apiId === apiUser.id
     && (u.apiCreatedAt ? u.apiCreatedAt === apiUser.createdAt : u.email.toLowerCase() === email);   // older copies: by email
@@ -77,7 +76,7 @@ function upsertMockUser(db, apiUser) {
     if (!doctor) {
       doctor = {
         // Same id as in search results and appointment links, so /patient/doctors/d_api_N always finds it
-        id: d.id ? publicDoctorId(d.id) : newId('d'), userId: user.id, clinicId: null, fee: d.fee ?? 50, languages: ['ar', 'en'], insurances: [],
+        id: d.id ? publicDoctorId(d.id) : newId('d'), userId: user.id, clinicId: null, fee: d.fee ?? null, languages: [], insurances: [],
         experience: 0, education: [], bio: '', rating: 0, reviewsCount: 0, schedule: defaultSchedule(),
         slotLength: 30, autoConfirm: false, videoConsult: true, blockedDates: [],
         practice: { name: d.practiceName || `${apiUser.name} Clinic`, address: d.practiceAddress || '', phone: '' },
@@ -113,11 +112,11 @@ function upsertMockUser(db, apiUser) {
   return user;
 }
 
-/** Copy an API user into the mock store, open a mock session, and return the user in the app's shape. */
+/** Copy an API user into the browser copy, point this tab to it, and return the user in the app's shape. */
 export function mirrorUser(apiUser, { remember = true } = {}) {
   return request((db) => {
-    const user = upsertMockUser(db, apiUser);
-    // Reuse this tab's mock session if it already points to this user
+    const user = upsertUserCopy(db, apiUser);
+    // Reuse this tab's pointer if it already points to this user
     const current = getToken();
     if (!(current && db.sessions[current]?.userId === user.id)) {
       const token = newId('tok');
@@ -125,16 +124,16 @@ export function mirrorUser(apiUser, { remember = true } = {}) {
       setToken(token, remember);
     }
     return publicUser(user);
-  }, { latency: 0 });
+  });
 }
 
-export function closeMockSession() {
+export function closeLocalSession() {
   return request((db) => {
     const t = getToken();
     if (t) delete db.sessions[t];
     setToken(null);
     return true;
-  }, { latency: 0 });
+  });
 }
 
 /**
@@ -143,13 +142,13 @@ export function closeMockSession() {
  */
 export function mirrorDoctorApplications(applications) {
   return request((db) => applications.map((app) => {
-    const user = upsertMockUser(db, {
+    const user = upsertUserCopy(db, {
       id: app.user.id, role: 'doctor', name: app.user.name, email: app.user.email, phone: app.user.phone,
       status: app.user.status, emailVerified: app.user.emailVerified, createdAt: app.user.createdAt,
       language: 'en', notifications: {}, doctor: app,
     });
     return db.doctors.find((d) => d.userId === user.id).id;
-  }), { latency: 0 });
+  }));
 }
 
 // ---- public directory (Find a doctor) ----
@@ -201,7 +200,7 @@ export function mirrorPublicDoctors(items) {
       verification: { ...(doctor.verification || {}), status: 'approved' },
     });
     return doctor.id;
-  }), { latency: 0 });
+  }));
 }
 
 /** A database doctor who is no longer public (suspended, not approved…): hide the browser copy too. */
@@ -210,13 +209,13 @@ export function hidePublicDoctor(apiDoctorId) {
     const me = db.sessions[getToken()]?.userId;
     const d = db.doctors.find((x) => x.apiId === apiDoctorId);
     if (d && d.userId !== me) d.verification = { ...(d.verification || {}), status: 'hidden' };
-  }, { latency: 0 });
+  });
 }
 
 
 /** Admin: copy users from GET /users into the browser store (never touches the admin's session). Returns them in the app's shape. */
 export function mirrorUsers(apiUsers) {
-  return request((db) => apiUsers.map((u) => publicUser(upsertMockUser(db, u))), { latency: 0 });
+  return request((db) => apiUsers.map((u) => publicUser(upsertUserCopy(db, u))));
 }
 
 /** Removes the browser copy of a deleted account (and its doctor profile) */
@@ -224,5 +223,5 @@ export function forgetUser(userId) {
   return request((db) => {
     db.doctors = db.doctors.filter((d) => d.userId !== userId);
     db.users = db.users.filter((u) => u.id !== userId);
-  }, { latency: 0 });
+  });
 }

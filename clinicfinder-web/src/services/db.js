@@ -1,11 +1,14 @@
+// Browser copy of data received from clinicfinder-api.
+//
+// Nothing here is invented: the store starts EMPTY and is only filled with what the API returns
+// (the catalog from GET /lookups, the signed-in user, doctors found in a search…), so pages can share it
+// and re-render instantly. The database stays the source of truth: every change is sent to the API first,
+// and the copy is refreshed from the answer. Kept in localStorage so a reload doesn't start from nothing.
 import { tx } from '../lib/i18n';
-// Mock data store backed by localStorage (key: clinicfinder_db_v1).
-// Simulates network latency and returns failures through ApiError so the UI
-// exercises the same loading / error paths it will use with the real API.
-import { buildSeed, DB_VERSION, DEMO_DATA, defaultPrescriptionLists } from './seed';
 
-export const DB_KEY = 'clinicfinder_db_v1';
-export const TOKEN_KEY = 'clinicfinder_token';
+const STORE_KEY = 'clinicfinder_cache_v1';
+const OLD_KEYS = ['clinicfinder_db_v1'];          // the former demo store: removed on first load
+export const TOKEN_KEY = 'clinicfinder_token';    // this tab's pointer to the signed-in user's copy
 
 export class ApiError extends Error {
   constructor(message, status = 400, fields = undefined) {
@@ -16,52 +19,49 @@ export class ApiError extends Error {
   }
 }
 
-const envLatency = Number(import.meta.env?.VITE_MOCK_LATENCY);
-const config = { latency: Number.isFinite(envLatency) ? envLatency : 280 };
-export const configureMock = (opts) => Object.assign(config, opts);
+/** The empty shape: lists the API fills in */
+const emptyStore = () => ({
+  version: 1,
+  users: [], doctors: [], clinics: [], appointments: [], prescriptions: [], notifications: [],
+  sessions: {},
+  catalog: {
+    specialties: [], insurers: [], languages: [], governorates: [], clinicTypes: [], bloodTypes: [], genders: [],
+    medications: [], frequencies: [], slotLengths: [],
+  },
+});
 
 let cache = null;
 const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null);
 
 export function getDb() {
   if (cache) return cache;
-  const raw = storage()?.getItem(DB_KEY);
-  if (raw) {
-    try {
-      cache = JSON.parse(raw);
-      // Older shapes, and a store built with the other demo setting, are re-seeded
-      if (cache?.version === DB_VERSION && !!cache.demo === DEMO_DATA) {
-        // Stores saved before the prescription lists existed get them added (nothing else changes)
-        if (!cache.catalog.medications) Object.assign(cache.catalog, defaultPrescriptionLists());
-        return cache;
-      }
-    } catch { /* fall through to reseed */ }
-  }
-  cache = buildSeed();
-  persist();
+  for (const k of OLD_KEYS) storage()?.removeItem(k);
+  try {
+    const saved = JSON.parse(storage()?.getItem(STORE_KEY) || 'null');
+    if (saved?.version === 1) cache = { ...emptyStore(), ...saved, catalog: { ...emptyStore().catalog, ...saved.catalog } };
+  } catch { /* unreadable: start empty */ }
+  cache ??= emptyStore();
   return cache;
 }
 
-export function persist() {
-  try { storage()?.setItem(DB_KEY, JSON.stringify(cache)); } catch { /* quota exceeded — keep in memory */ }
+function persist() {
+  try { storage()?.setItem(STORE_KEY, JSON.stringify(cache)); } catch { /* quota exceeded – keep in memory */ }
 }
 
-export function resetDb() {
-  cache = buildSeed();
-  persist();
+/** Forget everything copied from the API (e.g. on sign-out in tests) */
+export function clearStore() {
+  cache = emptyStore();
+  storage()?.removeItem(STORE_KEY);
   return cache;
 }
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Run a handler against the store as if it were a network request.
- * Mutations are persisted; results are deep-cloned so callers can't mutate the store.
+ * Read or update the copy as one step: changes are saved, a failed step is rolled back, and results are
+ * deep-cloned so callers can't change the copy by accident. Resolves on the next tick (pages await it).
  */
-export async function request(handler, { latency } = {}) {
-  const ms = latency ?? config.latency;
-  if (ms > 0) await sleep(ms * (0.7 + Math.random() * 0.6));
+export async function request(handler) {
   const db = getDb();
   const snapshot = JSON.stringify(db);
   try {
@@ -69,14 +69,14 @@ export async function request(handler, { latency } = {}) {
     persist();
     return clone(result);
   } catch (err) {
-    cache = JSON.parse(snapshot); // roll back partial writes
+    cache = JSON.parse(snapshot);
     if (err instanceof ApiError) throw err;
     console.error(err);
     throw new ApiError(tx('Something went wrong. Please try again.'), 500);
   }
 }
 
-// ---- session helpers (stand-in for a bearer token checked by the server) ----
+// ---- which copied user is signed in, in this tab (the real proof of identity is the API token in http.js) ----
 export const getToken = () => storage()?.getItem(TOKEN_KEY) || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(TOKEN_KEY) : null);
 
 export function setToken(token, remember) {
@@ -97,7 +97,7 @@ export function currentUser(db) {
   return user;
 }
 
-/** Throw 401/403 unless the caller is signed in with one of `roles`. */
+/** Throw 401/403 unless the signed-in user has one of `roles` (the API checks this again on every request). */
 export function requireUser(db, roles) {
   const user = currentUser(db);
   if (!user) throw new ApiError(tx('Your session has expired. Please sign in again.'), 401);
@@ -105,17 +105,4 @@ export function requireUser(db, roles) {
   return user;
 }
 
-export { hashPassword } from '../lib/hash';
-
 export const newId = (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-
-// Notifications and activity are stored in English with their variables and translated when displayed.
-export function notify(db, userId, { title, body, vars, link, kind = 'info' }) {
-  db.notifications.unshift({ id: newId('ntf'), userId, title, body, vars: vars || null, link, kind, read: false, createdAt: new Date().toISOString() });
-  if (db.notifications.length > 400) db.notifications.length = 400;
-}
-
-export function logActivity(db, text, kind = 'info', vars = null) {
-  db.activity.unshift({ id: newId('act'), text, vars, kind, at: new Date().toISOString() });
-  if (db.activity.length > 200) db.activity.length = 200;
-}

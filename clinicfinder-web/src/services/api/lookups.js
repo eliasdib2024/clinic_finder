@@ -1,5 +1,5 @@
-// Reference data from GET /lookups, loaded once and kept in memory.
-// The forms still use the app's own ids (e.g. 'cardiology', 'beirut' + 'Hamra', 'nssf');
+// Reference data from GET /lookups (the database's reference tables), loaded once and kept in memory.
+// The forms use short ids made from the database names (e.g. 'cardiology', 'beirut' + 'Hamra', 'nssf');
 // these helpers translate them to the database ids the API expects, by matching names.
 import { http } from '../http';
 import { getDb, request } from '../db';
@@ -54,13 +54,15 @@ export const appGovernorateId = (name) => (name ? GOVERNORATES.find((g) => same(
 
 // ---- profile fields (Settings → Profile, practice profile) ----
 
-const GENDER_NAMES = { f: 'Female', m: 'Male' };
+// The website keeps a person's gender as 'f' / 'm' (or '' = prefer not to say): the first letter of the
+// genders table's name ('Female', 'Male')
+const genderLetter = (name) => String(name || '').trim().charAt(0).toLowerCase();
 
 /** 'f' | 'm' | '' → the API gender id (null = prefer not to say) */
 export async function genderIdFor(appGender) {
   if (!appGender) return null;
   const { genders } = await loadLookups();
-  return genders.find((g) => same(g.name, GENDER_NAMES[appGender]))?.id ?? null;
+  return genders.find((g) => genderLetter(g.name) === appGender)?.id ?? null;
 }
 
 // Clinics: the browser id is "c" + the database id (clinic names are not unique – real places share names)
@@ -71,11 +73,9 @@ export async function clinicIdFor(appClinicId) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-const CLINIC_TYPE_IDS = { 'Private clinic': 'private', 'Medical center': 'medical-center', Hospital: 'hospital', Polyclinic: 'polyclinic', 'Dental clinic': 'dental' };
-
 /** API clinic (from /lookups) → the clinic shape the app's forms use */
 export const appClinic = (c) => ({
-  id: `${CLINIC_PREFIX}${c.id}`, apiId: c.id, name: c.name, type: CLINIC_TYPE_IDS[c.type] ?? 'medical-center',
+  id: `${CLINIC_PREFIX}${c.id}`, apiId: c.id, name: c.name, type: c.type,   // type: the clinic_types name ('Hospital'…)
   governorate: appGovernorateId(c.governorate?.name), city: c.city?.name ?? '', address: c.address || '', phone: c.phone || '',
   location: c.location ?? null,                          // the clinic's map pin (null for an old clinic without one)
   website: c.website || '', openingHours: c.openingHours || '',
@@ -95,7 +95,7 @@ export async function insuranceIdsFor(appIds = []) {
 }
 
 // Reverse direction, used by the bridge
-export const appGender = (gender) => (gender ? Object.keys(GENDER_NAMES).find((k) => same(GENDER_NAMES[k], gender.name)) ?? '' : '');
+export const appGender = (gender) => (gender?.name ? genderLetter(gender.name) : '');
 export const appClinicId = (clinic) => (clinic?.id ? `${CLINIC_PREFIX}${clinic.id}` : null);
 export const appLanguageId = (name) => getDb().catalog.languages.find((l) => same(l.name, name))?.id;
 
@@ -136,16 +136,20 @@ export async function syncCatalog({ fresh = false } = {}) {
     setGovernorates(govs);
     db.catalog.governorates = govs;
     db.clinics = L.clinics.map(appClinic);
-    // The prescription form's lists, straight from the database
+    // The other reference tables, as they are in the database
+    db.catalog.clinicTypes = L.clinicTypes || [];                         // [{ id, name }]
+    db.catalog.bloodTypes = L.bloodTypes || [];                           // [{ id, name }]
+    db.catalog.genders = L.genders || [];                                 // [{ id, name }]
+    // The prescription form's lists
     db.catalog.medications = (L.medications || []).map((m) => ({ id: String(m.id), apiId: m.id, name: m.name, group: m.allergenGroup || '' }));
     db.catalog.frequencies = (L.frequencies || []).map((f) => f.name);
+    db.catalog.slotLengths = L.slotLengths || [];                         // allowed appointment lengths (minutes)
     return { ...db.catalog, clinics: db.clinics };
-  }, { latency: 0 });
+  });
 }
 
-/** App clinic type ('dental') → the database clinic type id */
-export async function clinicTypeIdFor(appType) {
+/** Clinic type name ('Hospital') → its database id */
+export async function clinicTypeIdFor(typeName) {
   const { clinicTypes = [] } = await loadLookups();
-  const name = Object.keys(CLINIC_TYPE_IDS).find((n) => CLINIC_TYPE_IDS[n] === appType);
-  return clinicTypes.find((t) => same(t.name, name))?.id ?? null;
+  return clinicTypes.find((t) => same(t.name, typeName))?.id ?? null;
 }

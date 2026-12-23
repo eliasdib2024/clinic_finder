@@ -1,11 +1,6 @@
-// Reference data that powers every filter and form. Editable by admins.
-// With the API, specialties, insurers, languages and clinics come from the database and are copied into
-// the browser store, so every page (and every browser) sees the same lists.
-import { request } from './db';
-import { isApiConfigured } from './http';
+// Reference data that powers every filter and form, from the database (GET /lookups): specialties, insurers,
+// languages, governorates and cities, clinics, clinic types, blood types, genders, medicines, frequencies and the
+// allowed appointment lengths. Admins edit them in the admin pages.
 import { syncCatalog } from './api/lookups';
 
-export async function getCatalog({ fresh = false } = {}) {
-  if (isApiConfigured()) return syncCatalog({ fresh });
-  return request((db) => ({ ...db.catalog, clinics: db.clinics }), { latency: 80 });
-}
+export const getCatalog = ({ fresh = false } = {}) => syncCatalog({ fresh });

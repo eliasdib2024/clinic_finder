@@ -1,19 +1,20 @@
 import { tx } from '../../lib/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
-import { MEDICATIONS } from '../../lib/constants';
+import { useCatalog } from '../../context/CatalogContext';
 import { useDismiss } from '../../hooks';
 
-/** Autocomplete over common medications; free text is allowed. */
+/** Autocomplete over the medicines in the database (Admin → Catalog → Medications); free text is allowed. */
 export function MedicationCombo({ value, onChange, invalid, id }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const ref = useRef(null);
   const listId = useId();
   useDismiss(ref, open, () => setOpen(false));
+  const { medications } = useCatalog();
   const matches = useMemo(() => {
     const s = value.trim().toLowerCase();
-    return (s ? MEDICATIONS.filter((m) => m.name.toLowerCase().includes(s)) : MEDICATIONS).slice(0, 8);
-  }, [value]);
+    return (s ? medications.filter((m) => m.name.toLowerCase().includes(s)) : medications).slice(0, 8);
+  }, [value, medications]);
   const pick = (m) => { onChange(m.name); setOpen(false); };
   const onKey = (e) => {
     if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { setOpen(true); return; }

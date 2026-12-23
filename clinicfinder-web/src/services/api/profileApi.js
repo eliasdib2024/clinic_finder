@@ -2,7 +2,7 @@
 // Each function sends the form to the API (the database is the source of truth), then refreshes the
 // browser copy through the bridge so the pages that still read it show the new values.
 import { http, setApiToken } from '../http';
-import { mirrorUser, closeMockSession } from './bridge';
+import { mirrorUser, closeLocalSession } from './bridge';
 import { translated } from './authApi';
 import { announceProfileChange } from '../../lib/profileCompletion';
 import {
@@ -59,7 +59,7 @@ export async function deleteAccount({ password, confirmEmail }) {
     await http.delete('/users/me', { body: { password, confirmEmail: String(confirmEmail).trim() }, fieldMap: { confirmEmail: 'confirm' } });
   } catch (err) { throw translated(err); }
   setApiToken(null);
-  await closeMockSession();
+  await closeLocalSession();
   return { ok: true };
 }
 

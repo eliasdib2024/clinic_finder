@@ -26,8 +26,7 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/unit/**/*.test.{js,jsx}'],
     setupFiles: ['tests/setup.js'],
-    // The service tests always run against the demo data in the browser store, never the real API,
-    // even when .env / .env.local sets VITE_API_URL for `npm run dev`
-    env: { VITE_DEMO_DATA: 'true', VITE_API_URL: '' },
+    // Unit tests check pure functions (validators, dates, allergies…) and never call the API
+    env: { VITE_API_URL: '' },
   },
 });

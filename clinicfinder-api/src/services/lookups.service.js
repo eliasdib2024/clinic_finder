@@ -1,6 +1,7 @@
 // lookups.service.js – reference data for the forms
 import * as lookupsRepository from '../repositories/lookups.repository.js';
 import { FREQUENCIES } from '../../prisma/data/medications.js';
+import { SLOT_LENGTHS } from '../utils/slots.js';
 
 // Usual frequencies first, in their usual order; any other row after them, alphabetically
 const rank = (name) => { const i = FREQUENCIES.indexOf(name); return i === -1 ? FREQUENCIES.length : i; };
@@ -21,6 +22,8 @@ export async function getAll() {
     // the prescription form: known medicines (with their allergen group, for the allergy warning) and frequencies
     medications: medications.map(({ id, name, allergenGroup }) => ({ id, name, allergenGroup })),
     frequencies: frequencies.map(({ id, desc }) => ({ id, name: desc })).sort(byUsualOrder),
+    // the appointment lengths a doctor may choose (a rule of the booking engine, minutes)
+    slotLengths: SLOT_LENGTHS,
     clinics: clinics.map((c) => ({
       id: c.id, name: c.name, type: c.clinicType.desc, address: c.address, phone: c.phone, location: point(c.latitude, c.longitude),
       city: { id: c.city.id, name: c.city.name }, governorate: { id: c.city.governorate.id, name: c.city.governorate.name },

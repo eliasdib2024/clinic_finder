@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAs, toast, completeHealthProfile } from './helpers';
+import { loginAs, toast, completeHealthProfile, confirmEmail, doctorId } from './helpers';
 
 test('search filters are applied and kept in the URL', async ({ page }) => {
   await loginAs(page, 'Patient');
@@ -8,7 +8,8 @@ test('search filters are applied and kept in the URL', async ({ page }) => {
   const cards = page.locator('.doc-card');
   await expect(cards.first()).toBeVisible();
   for (const t of await cards.allInnerTexts()) expect(t).toContain('Cardiology');
-  await page.getByLabel('Governorate').first().selectOption('south');
+  // the filter list (the area picker of the location bar has its own Governorate list)
+  await page.getByRole('combobox', { name: 'Governorate' }).filter({ has: page.locator('option[value="south"]') }).first().selectOption('south');
   await expect(page).toHaveURL(/governorate=south/);
   await expect(page.getByText('1 doctor found')).toBeVisible();
   await page.getByRole('button', { name: 'Reset all' }).click();
@@ -24,9 +25,12 @@ test('book an appointment end to end', async ({ page }) => {
   await page.getByLabel('Password', { exact: true }).fill('Strong#Pass26');
   await page.getByLabel('Confirm password').fill('Strong#Pass26');
   await page.getByLabel(/I agree/).check();
+  const since = Date.now();
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await confirmEmail(page, 'karim.booker@example.lb', since);
   await completeHealthProfile(page);
-  await page.goto('/patient/doctors/d_2');
+  const lina = await doctorId(page, 'Dr. Lina Khoury');
+  await page.goto(`/patient/doctors/${lina}`);
   await expect(page.getByRole('heading', { name: 'Dr. Lina Khoury' })).toBeVisible();
   const day = page.locator('.sticky-book .date-pill:not([disabled])').nth(1);
   await day.click();
@@ -44,7 +48,7 @@ test('book an appointment end to end', async ({ page }) => {
   await expect(page).toHaveURL(/\/patient\/appointments/);
   await expect(page.locator('.appt-card', { hasText: 'Itchy rash' }).getByText('Pending')).toBeVisible();
   // the booked slot is no longer offered
-  await page.goto('/patient/doctors/d_2');
+  await page.goto(`/patient/doctors/${lina}`);
   await page.locator('.sticky-book .date-pill:not([disabled])').nth(1).click();
   await expect(page.locator('.sticky-book .slot', { hasText: time })).toHaveCount(0);
 });

@@ -9,7 +9,7 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().startsWith('postgresql://', 'must start with postgresql://'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
-    // How many proxies (load balancers) sit in front of the API. 0 = none: X-Forwarded-For is ignored.
+  // How many proxies (load balancers) sit in front of the API. 0 = none: X-Forwarded-For is ignored.
   // Set 1 only on AWS behind the load balancer, so rate limits see the real client IP.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 
@@ -40,6 +40,9 @@ const schema = z.object({
   //   console = print emails in the API terminal (development only, nothing is sent)
   //   smtp    = send through an SMTP server: Amazon SES, SendGrid, Mailgun, Gmail…
   MAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
+  // Automated browser tests only (MAIL_TRANSPORT=console): every email is also saved as a JSON file in this
+  // folder, so the tests can read sign-up and password-reset codes. Leave empty otherwise.
+  MAIL_OUTBOX_DIR: z.string().trim().optional(),
   // Optional. With Gmail leave it empty: Gmail only sends "from" the account you sign in with
   // (SMTP_USER), and a different address is rewritten or sent to spam.
   MAIL_FROM: z.string().trim().optional(),
@@ -89,6 +92,7 @@ export const config = Object.freeze({
     from: env.MAIL_FROM
       || (env.MAIL_TRANSPORT === 'smtp' ? `ClinicFinder <${env.SMTP_USER}>` : 'ClinicFinder <no-reply@clinicfinder.lb>'),
     smtp: { host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE, user: env.SMTP_USER, pass: env.SMTP_PASS },
+    outboxDir: env.MAIL_TRANSPORT === 'console' ? env.MAIL_OUTBOX_DIR || null : null,   // never with smtp
   },
   // Password reset rules (kept here so they are easy to find and the same everywhere)
   passwordReset: {

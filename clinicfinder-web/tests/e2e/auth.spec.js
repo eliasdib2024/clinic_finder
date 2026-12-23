@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { loginAs } from './helpers';
+import { loginAs, ACCOUNTS, PASSWORD, confirmEmail, emailCode, typeCode, AFTER_SIGNUP } from './helpers';
 
 test('guests are redirected to sign in and back to the page they wanted', async ({ page }) => {
   await page.goto('/patient/appointments');
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel('Email').fill('patient@clinicfinder.lb');
-  await page.getByLabel('Password', { exact: true }).fill('Patient@123');
+  await page.getByLabel('Email').fill(ACCOUNTS.Patient);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/patient\/appointments$/);
 });
@@ -20,7 +20,7 @@ test('a user opening another role’s area is sent to their own', async ({ page 
 
 test('wrong password shows an error', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('Email').fill('patient@clinicfinder.lb');
+  await page.getByLabel('Email').fill(ACCOUNTS.Patient);
   await page.getByLabel('Password', { exact: true }).fill('Wrong@123');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Incorrect email or password' })).toBeVisible();
@@ -39,7 +39,9 @@ test('patient registration validates and creates an account', async ({ page }) =
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByText(/valid Lebanese number/)).toBeVisible();
   await page.getByLabel('Mobile number').fill('71 123 456');
+  const since = Date.now();
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await confirmEmail(page, 'maya.test@example.lb', since);   // the code the API emailed
 
   // Step 2: the new patient is taken to the health profile, and the app stays locked until it's saved.
   await expect(page).toHaveURL(/\/welcome$/);
@@ -66,7 +68,9 @@ test('patient registration validates and creates an account', async ({ page }) =
   await expect(page.getByText('I have no known allergies')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save and continue' }).click();
 
-  await expect(page).toHaveURL(/\/patient$/);
+  // The API then asks for what is still missing (emergency contact…); the dashboard is open
+  await expect(page).toHaveURL(AFTER_SIGNUP.patient);
+  await page.goto('/patient');
   await expect(page.getByRole('heading', { name: /Maya\./ })).toBeVisible();
   // Everything entered is in Settings → Health, ready to edit later.
   await page.goto('/patient/settings?tab=health');
@@ -90,27 +94,29 @@ test('doctor registration has a second step and starts pending verification', as
   await page.getByLabel('Governorate').selectOption('north');
   await page.getByLabel('City').selectOption('Tripoli');
   await page.getByLabel(/I agree/).check();
+  const since = Date.now();
   await page.getByRole('button', { name: 'Submit for verification' }).click();
-  await expect(page).toHaveURL(/\/doctor$/);
+  await confirmEmail(page, 'ramzi@example.lb', since);
+  await expect(page).toHaveURL(AFTER_SIGNUP.doctor);
+  await page.goto('/doctor');
   await expect(page.getByText('Your profile is under review')).toBeVisible();
 });
 
 test('forgot password: email, 6-digit code, new password', async ({ page }) => {
   await page.goto('/forgot-password');
-  await page.getByLabel('Email').fill('doctor@clinicfinder.lb');
+  await page.getByLabel('Email').fill(ACCOUNTS.ResetMe);
+  const since = Date.now();
   await page.getByRole('button', { name: 'Send code' }).click();
-  const code = await page.getByRole('region', { name: 'Notifications' }).locator('code').textContent();
-  await page.getByLabel('Digit 1').focus();
-  await page.keyboard.type(code.trim());
+  await typeCode(page, await emailCode(ACCOUNTS.ResetMe, { since }));   // the code the API emailed
   await page.getByRole('button', { name: 'Verify code' }).click();
   await page.getByLabel('New password', { exact: true }).fill('Fresh#Pass2026');
   await page.getByLabel('Confirm new password').fill('Fresh#Pass2026');
   await page.getByRole('button', { name: 'Update password' }).click();
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Email').fill('doctor@clinicfinder.lb');
+  await page.getByLabel('Email').fill(ACCOUNTS.ResetMe);
   await page.getByLabel('Password', { exact: true }).fill('Fresh#Pass2026');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(/\/doctor$/);
+  await expect(page).toHaveURL(/\/patient$/);
 });
 
 test('logout asks first, ends the session and keeps the email', async ({ page }) => {
@@ -127,7 +133,7 @@ test('logout asks first, ends the session and keeps the email', async ({ page })
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByLabel('Email')).toHaveValue('admin@clinicfinder.lb');
+  await expect(page.getByLabel('Email')).toHaveValue(ACCOUNTS.Admin);
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/login$/);
 });

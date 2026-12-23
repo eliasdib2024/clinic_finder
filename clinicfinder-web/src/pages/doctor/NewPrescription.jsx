@@ -8,8 +8,8 @@ import { useAsync, useBeforeUnload, useDocumentTitle } from '../../hooks';
 import { getMyPatients, getPatientRecord, getMyDoctorProfile } from '../../services/doctorService';
 import { createPrescription } from '../../services/prescriptionService';
 import { useToast } from '../../context/ToastContext';
-import { FREQUENCIES, DURATIONS } from '../../lib/constants';
 import { allergyConflicts } from '../../lib/allergies';
+import { DURATIONS } from '../../lib/constants';
 import { useCatalog } from '../../context/CatalogContext';
 import { STATUS_LABEL } from '../../lib/lifecycle';
 import { addDays, diffDays, formatDate, formatTime, todayISO } from '../../lib/dates';
@@ -45,9 +45,8 @@ export default function NewPrescription() {
   const linkable = (record.data?.appointments || []).filter((a) => ['confirmed', 'completed'].includes(a.status) && !a.prescriptionId);
   useEffect(() => { if (record.data && appointmentId && !linkable.some((a) => a.id === appointmentId)) setAppointmentId(''); /* eslint-disable-next-line */ }, [record.data]);
 
-  // Medicines and frequencies come from the database (Admin → Catalog → Medications, and the frequencies table)
-  const { medications: medicineList, frequencies: frequencyList } = useCatalog();
-  const frequencyOptions = frequencyList.length ? frequencyList : FREQUENCIES;
+  // Medicines and frequencies come from the database; durations and the allergy dictionary are in the code
+  const { medications: medicineList, frequencies: frequencyOptions } = useCatalog();
   const conflicts = useMemo(() => rows.map((r) => allergyConflicts(r.name, patient?.allergies || [], medicineList)), [rows, patient, medicineList]);
   // The API makes the same check; if it finds a conflict the page missed, the warning is shown too
   const [serverConflict, setServerConflict] = useState(false);

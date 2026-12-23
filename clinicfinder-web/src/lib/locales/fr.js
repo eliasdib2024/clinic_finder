@@ -1864,4 +1864,10 @@ export default {
   "At most 20 medications.": "20 médicaments maximum.",
   "{0} was deactivated by an administrator": "{0} a été désactivé par un administrateur",
   "Language of the email and the PDF": "Langue de l’e-mail et du PDF",
+  // Loading the reference lists from the API
+  "The ClinicFinder server is not configured": "Le serveur ClinicFinder n’est pas configuré",
+  "Set VITE_API_URL in the website’s .env file (for example http://localhost:3000/api/v1) and restart it.": "Renseignez VITE_API_URL dans le fichier .env du site (par exemple http://localhost:3000/api/v1), puis redémarrez-le.",
+  "Can’t reach the ClinicFinder server": "Impossible de joindre le serveur ClinicFinder",
+  "Check that the API is running, then try again.": "Vérifiez que l’API est démarrée, puis réessayez.",
+  "Loading…": "Chargement…",
 };

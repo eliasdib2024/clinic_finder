@@ -20,7 +20,8 @@ test('doctor accepts one request and declines another with a reason', async ({ p
 
 test('doctor issues a prescription with an allergy warning', async ({ page }) => {
   await loginAs(page, 'Doctor');
-  await page.goto('/doctor/prescriptions/new?patient=u_patient');
+  await page.goto('/doctor/prescriptions/new');
+  await page.getByRole('combobox', { name: 'Patient' }).selectOption({ label: 'Rana Khoury' });   // allergic to penicillin
   await expect(page.getByText('Penicillin').first()).toBeVisible();
   // The diagnosis is required.
   await page.getByRole('button', { name: 'Sign & issue' }).click();
@@ -42,7 +43,7 @@ test('doctor issues a prescription with an allergy warning', async ({ page }) =>
   await expect(page.getByText('Confirm you reviewed the allergy warning.')).toBeVisible();
   await page.getByLabel(/I reviewed the warning/).check();
   await page.getByRole('button', { name: 'Sign & issue' }).click();
-  await expect(page).toHaveURL(/\/doctor\/prescriptions\/rx_/);
+  await expect(page).toHaveURL(/\/doctor\/prescriptions\/\d+$/);
   await expect(page.locator('.rx-code')).toHaveText(/^RX-[A-Z0-9]{4}-\d{2}$/);
   await expect(page.locator('.rx-dx-text')).toHaveText('Acute bacterial sinusitis');
   await expect(page.locator('.rx-followup')).toContainText('Bring your sinus X-ray');

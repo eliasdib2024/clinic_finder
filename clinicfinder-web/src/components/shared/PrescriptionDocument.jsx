@@ -15,7 +15,7 @@ function CodeMatrix({ code }) {
 const age = (dob) => (dob ? Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)) : null);
 
 export function PrescriptionDocument({ rx, preview }) {
-  const { medications: medicineList } = useCatalog();   // allergen groups from the database
+  const { medications: medicineList, genderName } = useCatalog();   // allergen groups and genders from the database
   const p = rx.patient || {};
   const d = rx.doctor || {};
   return (
@@ -41,7 +41,7 @@ export function PrescriptionDocument({ rx, preview }) {
         <div>
           <h4>{tx('Patient')}</h4>
           <div className="strong">{p.name}</div>
-          <div className="small muted">{[p.dob && tx('{0} years', { 0: age(p.dob) }), p.gender === 'f' ? tx('Female') : p.gender === 'm' ? tx('Male') : null, p.bloodType && tx('Blood {0}', { 0: p.bloodType })].filter(Boolean).join(' · ')}</div>
+          <div className="small muted">{[p.dob && tx('{0} years', { 0: age(p.dob) }), genderName(p.gender), p.bloodType && tx('Blood {0}', { 0: p.bloodType })].filter(Boolean).join(' · ')}</div>
           {p.insurance && <div className="small muted">{tx('Insurance:')}{' '}{p.insurance}</div>}
         </div>
         <div>

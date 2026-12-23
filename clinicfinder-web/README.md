@@ -2,9 +2,11 @@
 
 Find doctors and clinics in Lebanon, book appointments and manage digital prescriptions.
 
-This is the complete React frontend for the three ClinicFinder roles: **patient**, **doctor** and **administrator**. It runs end to end on a mock backend stored in `localStorage`. All business rules from the project documentation (slot engine, appointment lifecycle, double-booking prevention) are enforced in the service layer. To connect a real REST API later, you replace service function bodies; the pages don't change.
-
-> **Demo build.** Sign-in, password hashing and reset codes are simulated in the browser and are **not** production security. Every doctor, clinic, patient and phone number in the demo data is fictional.
+This is the React frontend for the three ClinicFinder roles: **patient**, **doctor** and **administrator**. It works with
+**clinicfinder-api**: every account, record and list (specialties, insurers, languages, governorates and cities, clinics,
+clinic types, blood types, genders, medicines, frequencies) comes from the API's PostgreSQL database – except the
+prescription durations and the allergy dictionary, which are kept in the code on purpose. There is no demo data and no offline mode: without the API the website shows "Can't reach the
+ClinicFinder server" with a *Try again* button.
 
 ---
 
@@ -17,21 +19,11 @@ npm run dev          # http://localhost:5173
 
 Requires Node 18+ (tested on Node 22).
 
-### Demo accounts
+### Accounts
 
-The app shows **real data only** by default. The fictional doctors, patients and bookings below are loaded only when
-`VITE_DEMO_DATA=true` is set in `.env` (and `VITE_API_URL` is empty); the unit and e2e tests turn this on automatically and ignore `VITE_API_URL`, so `npm test` works the same whether or not the API is running (the browser tests use their own port, 5179).
-In demo mode these are also one-click buttons on the sign-in screen.
-
-| Role    | Email                      | Password      |
-|---------|----------------------------|---------------|
-| Patient | patient@clinicfinder.lb    | `Patient@123` |
-| Doctor  | doctor@clinicfinder.lb     | `Doctor@123`  |
-| Admin   | admin@clinicfinder.lb      | `Admin@123`   |
-
-Every seeded doctor can also sign in with `Doctor@123` (e.g. `lina.khoury@clinicfinder.lb`), and every seeded patient with `Patient@123`.
-
-**Reset the demo data** (demo mode only): go to *Settings → Account → Reset demo data*, or delete the `clinicfinder_db_v1` key from localStorage. Bookings in the seed are generated relative to today, so the demo always has a "today", an upcoming week and a history.
+There are no built-in accounts. Sign in with the administrator created by the API's `npm run db:seed` (`ADMIN_EMAIL` /
+`ADMIN_PASSWORD` in the API's `.env`), and create patients and doctors with *Create an account*. For local testing the API
+can also add fictional, ready-to-book doctors: `npm run test-doctors:add` in clinicfinder-api.
 
 ---
 
@@ -42,8 +34,8 @@ Every seeded doctor can also sign in with `Doctor@123` (e.g. `lina.khoury@clinic
 | `npm run dev` | Development server on port 5173 |
 | `npm run build` | Production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `npm test` | Unit, service and translation tests (Vitest, 45 tests) |
-| `npm run test:e2e` | End-to-end tests (Playwright, 30 tests) |
+| `npm test` | Unit and translation tests (Vitest, 42 tests – pure functions, no API needed) |
+| `npm run test:e2e` | End-to-end tests in a real browser, against the real API and a test database (Playwright, 30 tests) |
 
 ### Environment variables
 
@@ -51,10 +43,9 @@ Copy `.env.example` to `.env`:
 
 | Variable | Description |
 |---|---|
-| `VITE_API_URL` | Base URL of the REST API (e.g. `http://localhost:8080/api`). Used by `services/http.js`. |
+| `VITE_API_URL` | **Required.** Base URL of clinicfinder-api, e.g. `http://localhost:3000/api/v1` |
 | `VITE_ROUTER` | Set to `hash` for hash-based routing on static hosts (GitHub Pages, S3…) |
 | `VITE_BASE` | Public base path of the build (default `/`; use `./` for relative hosting) |
-| `VITE_MOCK_LATENCY` | Simulated network latency of the mock backend in ms (default `280`) |
 
 ### Production build
 
@@ -76,15 +67,27 @@ npm test
 
 * `tests/unit/schedule.test.js`: the slot engine (slot length, breaks, blocked dates, disabled days, occupied slots, the 15-minute lead time, the 21-day "next available" search, weekly capacity, schedule validation).
 * `tests/unit/validators.test.js`: Lebanese phone numbers, password policy and strength, license numbers, lifecycle transitions, allergy conflicts, RX code format.
-* `tests/unit/services.test.js`: business workflows against the mock backend: login and signup, doctor pending verification, forgot password, search filters, booking, double-booking prevention, auto-confirm, reschedule, cancel, confirm and decline, completing a future visit (blocked), prescriptions, availability changes, verification, suspension, role permissions, catalog and clinic rules.
+* `tests/unit/allergies.test.js`: the allergy rule in English, French and Arabic.
 * `tests/unit/i18n.test.js`: translation lookups and English fallback, placeholders, translated variables, dates stored in notifications rendered in the reader's language, time/currency formats per language, and that the French and Arabic dictionaries contain the same keys with matching placeholders.
 
+### Automated tests (browser, real API)
+
+The browser tests drive the real website against the real API. They need a **separate test database**, which is
+emptied and refilled on every run with fixed, fictional accounts (clinicfinder-api `scripts/e2e-seed.js`). Your
+normal database is never touched: the script refuses any database whose name does not end in `_test`.
+
 ```bash
-npx playwright install chromium   # once
-npm run test:e2e
+npx playwright install chromium                       # once
+# the API folder is expected next to this one (../api); otherwise set E2E_API_DIR
+E2E_DATABASE_URL="postgresql://postgres:PASSWORD@localhost:5432/clinicfinder_test" npm run test:e2e
 ```
 
-To use an installed Chrome instead of downloading Chromium: `CHROME_PATH=/usr/bin/google-chrome npm run test:e2e`.
+* The test database is created if it does not exist, and the migrations are applied (`prisma migrate deploy`).
+* Playwright starts the API itself on port 3100 (`NODE_ENV=test`: no rate limits; emails are saved to a temp folder
+  so the tests can read the sign-up and reset codes) and the website on port 5179, so your `npm run dev` is not affected.
+* Test accounts all use the password `E2e#Pass2026` (e.g. `rana@test.clinicfinder.invalid`, patient;
+  `karim@test.clinicfinder.invalid`, doctor; `e2e.admin@test.clinicfinder.invalid`, admin).
+* To use an installed Chrome instead of downloading Chromium, add `CHROME_PATH=/usr/bin/google-chrome`.
 
 The e2e suite (`tests/e2e`) covers: route protection and redirect-back, role isolation, fast navigation never leaving a page invisible, choosing French before signing in and switching to Arabic (RTL), patient and doctor registration, the forgot-password code flow, logout, URL-persisted search filters, the full booking flow (including the booked slot disappearing), reschedule then cancel, prescription printing and public verification, a doctor accepting and declining (with a required reason), issuing a prescription past an allergy warning, availability changes with the unsaved-changes guard, admin approve and reject, suspension blocking sign-in, catalog changes reaching filters, and clinic creation with validation.
 
@@ -135,19 +138,19 @@ Overview (KPIs, a stacked appointments-per-day chart with a table view, demand b
 
 ```
 src/
-  main.jsx               Router (browser or hash) + providers: Toast → I18n → Auth → Catalog
+  main.jsx               Router (browser or hash) + providers: Toast → I18n → Catalog → Auth
   App.jsx                Route tree; every page is lazy-loaded
   routes/guards.jsx      RequireAuth(roles), GuestOnly, RoleRedirect
   context/               AuthContext, CatalogContext, ToastContext, I18nContext
   services/              The only code that touches data
-    db.js                localStorage store (clinicfinder_db_v1), latency, ApiError, rollback, sessions
-    seed.js              Deterministic Lebanese demo data, relative to today
-    serializers.js       API-shaped responses
-    http.js              fetch wrapper for the real backend (Bearer token)
+    db.js                browser copy of API data (starts empty), ApiError, which copied user is signed in
+    serializers.js       the shapes the pages use
+    http.js              fetch wrapper for clinicfinder-api (Bearer token)
+    api/                 one adapter per API area (authApi, careApi, adminApi, lookups, bridge…)
     authService, doctorService, appointmentService, prescriptionService,
     userService, adminService, catalogService
-  lib/                   constants (Lebanon reference data), dates, schedule, lifecycle,
-                         validators, allergies, format, i18n, hash
+  lib/                   constants (fixed enums only – no data), dates, schedule, lifecycle,
+                         validators, allergies, format, i18n
   hooks/                 useAsync, useDebounce, useFocusTrap, useUnsavedGuard, useDismiss…
   components/
     ui/                  Button, Field/Input/Select/Switch, Modal/Drawer/ConfirmDialog, Tabs,
@@ -160,24 +163,20 @@ src/
   styles/globals.css     Design tokens, components, print stylesheet, reduced motion
 ```
 
-### Connecting the real backend
+### Where the data comes from
 
-With `VITE_API_URL` set, every service reads and writes **clinicfinder-api** (PostgreSQL): accounts, profiles, the doctor's week,
-free slots, appointments, prescriptions, the doctor's patients, notifications, admin figures, users, clinics and the catalog.
-The adapters are in `src/services/api/` (`careApi.js`, `adminApi.js`, …); each maps the API's answer to the shape the pages
-already use, so the pages are the same in both modes. The browser keeps only a copy of the catalog, the clinics and the doctors
-it has shown (so profile links work); bookings and prescriptions are never stored in the browser.
-Without `VITE_API_URL`, the app runs on the mock backend below (demo mode).
+Every service reads and writes **clinicfinder-api** (PostgreSQL): accounts, profiles, the doctor's week, free slots,
+appointments, prescriptions, reviews, notifications, admin figures, users, places, clinics and the catalog. The adapters
+in `src/services/api/` map the API's answers to the shapes the pages use.
 
-Every page calls only `src/services/*`. Each service function is async and returns API-shaped data, with failures thrown as `ApiError(message, status, fields)`, so loading, error and inline-validation states already work. To switch a function to the real API, keep its signature and replace the body:
-
-```js
-// services/authService.js
-import { http } from './http';
-export const login = (body) => http.post('/auth/login', body);   // → { token, user }
-```
-
-The suggested endpoints and server-side requirements are in the project documentation (§6). The server must re-check slot availability, role permissions, status transitions and the password policy, and must email the 6-digit reset code (the demo shows it in a toast).
+* **Reference lists** – `CatalogContext` loads `GET /lookups` before any page is shown, and every form and filter reads
+  its options from it (`useCatalog()`). `lib/constants.js` holds the fixed values the code branches on (roles, statuses,
+  weekdays) and the prescription durations; the allergy dictionary is in `lib/allergies.js`. Admins change the lists in the admin pages; the website picks them up on the next load.
+* **The browser copy** (`services/db.js`) starts empty and only ever holds what the API returned (the signed-in user, the
+  doctors shown, the catalog), so pages can share it. It is never the source of truth: every change goes to the API first.
+* Failures are thrown as `ApiError(message, status, fields)`, so loading, error and inline-validation states work the same everywhere.
+* The few checks done in the browser (required fields, phone format…) only show the message under the field before a
+  request; the API checks every rule again.
 
 ---
 
@@ -249,7 +248,6 @@ A "Preview" badge shows until you save. For doctors, the preview applies the sam
 * The prescription lists show the diagnosis (doctor: new column; patient: under the medications) and the follow-up date. Search also matches diagnoses.
 * The patient's "New prescription" notification mentions the follow-up date, formatted in the reader's language (`@@date:` token).
 * The public `/verify` page still shows only validity, the doctor and the date. **The diagnosis is never exposed there.**
-* The demo database version is bumped to 3, so seeded prescriptions include diagnoses (and one follow-up), and seeded patients include a location.
 
 **Also fixed:** the allergies text box (in onboarding and in Settings → Health) had no accessible label, because the label pointed at its wrapper.
 In Arabic, directional arrows and chevrons are now mirrored. The linked-appointment dropdown now translates the status.
@@ -266,11 +264,9 @@ Applied on top of the animation and language release, with no change to business
 
 ## Known limitations
 
-* Authentication and data are demo-only (browser storage). Data is per browser and per device.
-* Text people type themselves (a doctor's edited bio, a rejection reason, a blocked-date note) stays in the language it was written in. The seeded demo content (bios, visit reasons, prescription instructions) is translated.
+* Text people type themselves (a doctor's edited bio, a rejection reason, a blocked-date note) stays in the language it was written in. 
 * Video consultations can be booked and are flagged, but no video provider is integrated.
-* Ratings and review counts are seed data; writing reviews isn't part of this scope.
-* Email and SMS notifications are simulated. In-app notifications (the bell) are live.
+* SMS notifications are not sent. Emails are sent by the API (`MAIL_TRANSPORT=smtp`); in-app notifications (the bell) are live.
 
 ## Changes from the documentation
 

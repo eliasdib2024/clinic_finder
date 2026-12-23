@@ -12,12 +12,11 @@ import { useAsync, useDocumentTitle } from '../../hooks';
 import { useAuth } from '../../context/AuthContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
-import { WEEKDAYS, CLINIC_TYPES } from '../../lib/constants';
+import { WEEKDAYS } from '../../lib/constants';
 import { weekdayKey, todayISO, formatTime, formatDate } from '../../lib/dates';
 import { currency } from '../../lib/format';
 import { formatLebanesePhone } from '../../lib/validators';
 import { DoctorReviews } from '../../components/shared/Reviews';
-import { isApiConfigured } from '../../services/http';
 
 function Hours({ schedule }) {
   const today = weekdayKey(todayISO());
@@ -146,7 +145,7 @@ export default function DoctorProfile({ base = 'patient' }) {
                     <span className="kpi-ic tone-blue" style={{ width: 36, height: 36 }}><Building2 size={18} aria-hidden /></span>
                     <div>
                       <div className="strong"><bdi>{d.location.name}</bdi></div>
-                      <div className="small muted">{tx(CLINIC_TYPES.find((t) => t.id === d.location.type)?.name)}</div>
+                      {d.location.type && <div className="small muted">{tx(d.location.type)}</div>}
                       <div className="small" style={{ marginTop: 6 }}><bdi>{d.location.address}</bdi>{d.location.address ? ', ' : ''}{tx(d.city)}, {d.governorateName}</div>
                       {d.location.phone && <a className="small row" style={{ '--gap': '6px', marginTop: 6 }} href={`tel:${d.location.phone}`}><Phone size={14} aria-hidden /><bdi dir="ltr">{formatLebanesePhone(d.location.phone)}</bdi></a>}
                     </div>
@@ -171,7 +170,7 @@ export default function DoctorProfile({ base = 'patient' }) {
               </div>
             </section>
 
-            {d.apiId && isApiConfigured() && (
+            {d.apiId && (
               <DoctorReviews apiDoctorId={d.apiId} doctorName={d.name} isPatient={user?.role === 'patient'} onChanged={() => getDoctor(id).then(setData).catch(() => {})} />
             )}
           </div>

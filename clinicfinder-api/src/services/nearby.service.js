@@ -25,9 +25,9 @@ const clinicPlace = (c) => (c.latitude != null && c.longitude != null
   ? { latitude: c.latitude, longitude: c.longitude, approx: false }
   : { latitude: c.city?.latitude, longitude: c.city?.longitude, approx: true });
 
-export async function clinics({ lat, lng, radiusKm, limit, type, q }) {
+export async function clinics({ lat, lng, radiusKm, limit, type, typeId, q }) {
   const centre = { latitude: lat, longitude: lng };
-  const rows = await nearbyRepository.clinicsInBox(boundingBox(centre, radiusKm), { clinicTypeDesc: type && CLINIC_TYPE_IDS[type], q });
+  const rows = await nearbyRepository.clinicsInBox(boundingBox(centre, radiusKm), { clinicTypeDesc: type && CLINIC_TYPE_IDS[type], clinicTypeId: typeId, q });
   const sorted = sortByDistance(rows, centre, radiusKm, clinicPlace);
   return {
     centre, radiusKm, total: sorted.length, attribution: ATTRIBUTION,

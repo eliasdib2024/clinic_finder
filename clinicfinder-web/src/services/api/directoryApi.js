@@ -43,7 +43,7 @@ export async function searchDirectory(f = {}, { origin, withinKm } = {}) {
 
 /** Refreshes one doctor from the database before their profile is shown. Returns false when they are not public. */
 export async function refreshPublicDoctor(browserId, apiId = apiIdOfPublicDoctor(browserId)) {
-  if (!apiId) return true;   // not a database doctor (demo data)
+  if (!apiId) return true;   // not a database doctor link
   try {
     await mirrorPublicDoctors([await http.get(`/directory/doctors/${apiId}`)]);
     return true;

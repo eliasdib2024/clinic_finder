@@ -8,11 +8,21 @@ import { mailer, printsToConsole } from '../config/mailer.js';
 import { config } from '../config/env.js';
 import { logger } from '../loggers/logger.js';
 import { passwordResetCodeEmail, passwordChangedEmail, emailVerificationCodeEmail, prescriptionEmail } from '../emails/templates.js';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const log = logger.child({ module: 'mail' });
+
+// Automated browser tests (MAIL_OUTBOX_DIR, console transport only): keep a copy of each email as a JSON file
+async function saveToOutbox(to, { subject, text }, kind) {
+  if (!config.mail.outboxDir) return;
+  try {
+    await mkdir(config.mail.outboxDir, { recursive: true });
+    const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`;
+    await writeFile(join(config.mail.outboxDir, name), JSON.stringify({ to, subject, text, kind, at: new Date().toISOString() }));
+  } catch (err) { log.warn({ kind }, `could not save the email to the outbox: ${err.message}`); }
+}
 
 async function deliver(to, { subject, text, html }, kind) {
   try {
@@ -22,6 +32,7 @@ async function deliver(to, { subject, text, html }, kind) {
       // Development only (MAIL_TRANSPORT=console): show the email so the flow can be tested without a mail account.
       // In production the transport is smtp and this branch never runs, so codes never reach the logs.
       log.info({ kind, to }, `email not sent (MAIL_TRANSPORT=console)\n──────── ${subject} ────────\n${text}\n────────────────────────────`);
+      await saveToOutbox(to, { subject, text }, kind);
     } else {
       log.info({ kind, messageId: info.messageId }, 'email sent');
     }

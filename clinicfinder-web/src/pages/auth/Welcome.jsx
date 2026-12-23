@@ -9,7 +9,6 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
 import { completeOnboarding } from '../../services/userService';
-import { BLOOD_TYPES } from '../../lib/constants';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -21,7 +20,7 @@ export default function Welcome() {
   const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   useDocumentTitle(tx('Your health profile'));
   const { user, setUser } = useAuth();
-  const { insurers } = useCatalog();
+  const { insurers, bloodTypes } = useCatalog();   // insurers and blood types from the database
   const toast = useToast();
   const navigate = useNavigate();
   const [v, setV] = useState({
@@ -103,7 +102,7 @@ export default function Welcome() {
             <Input name="dob" type="date" value={v.dob} onChange={set('dob')} max={todayISO()} min="1900-01-01" autoComplete="bday" data-autofocus />
           </Field>
           <Field label={tx('Blood type')} hint={tx('Leave as “I don’t know” if unsure.')}>
-            <Select name="bloodType" value={v.bloodType} onChange={set('bloodType')} placeholder={tx('I don’t know')} options={BLOOD_TYPES} />
+            <Select name="bloodType" value={v.bloodType} onChange={set('bloodType')} placeholder={tx('I don’t know')} options={bloodTypes.map((b) => b.name)} />
           </Field>
         </div>
 

@@ -6,7 +6,8 @@ import { Button, ConfirmDialog, Field, Input, Select, Switch, Skeleton, ErrorSta
 import { useAsync, useDocumentTitle, useUnsavedGuard } from '../../hooks';
 import { getMyDoctorProfile, updateMySchedule } from '../../services/doctorService';
 import { useToast } from '../../context/ToastContext';
-import { WEEKDAYS, SLOT_LENGTHS } from '../../lib/constants';
+import { WEEKDAYS } from '../../lib/constants';
+import { useCatalog } from '../../context/CatalogContext';
 import { daySlots, weeklySlotCount, validateSchedule } from '../../lib/schedule';
 import { timeToMinutes, todayISO, formatDate } from '../../lib/dates';
 
@@ -16,6 +17,7 @@ const width = (a, b) => `${((timeToMinutes(b) - timeToMinutes(a)) / (RANGE[1] - 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export default function DoctorSchedule() {
+  const { slotLengths } = useCatalog();   // the appointment lengths the API accepts
   useDocumentTitle(tx('Availability'));
   const toast = useToast();
   const navigate = useNavigate();
@@ -152,7 +154,7 @@ export default function DoctorSchedule() {
           </section>
           <section className="panel panel-pad stack">
             <h2 style={{ fontSize: 16 }}>{tx('Booking rules')}</h2>
-            <Field label={tx('Appointment length')}><Select value={form.slotLength} onChange={(e) => setForm((f) => ({ ...f, slotLength: Number(e.target.value) }))} options={SLOT_LENGTHS.map((n) => ({ value: n, label: tx('{0} minutes', { 0: n }) }))} /></Field>
+            <Field label={tx('Appointment length')}><Select value={form.slotLength} onChange={(e) => setForm((f) => ({ ...f, slotLength: Number(e.target.value) }))} options={slotLengths.map((n) => ({ value: n, label: tx('{0} minutes', { 0: n }) }))} /></Field>
             <Switch label={tx('Auto-confirm bookings')} description={tx('New and rescheduled bookings are confirmed instantly.')} checked={form.autoConfirm} onChange={(c) => setForm((f) => ({ ...f, autoConfirm: c }))} />
           </section>
           <section className="panel panel-pad stack" aria-labelledby="blk-h">

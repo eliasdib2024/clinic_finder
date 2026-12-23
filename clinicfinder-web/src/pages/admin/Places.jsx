@@ -1,9 +1,8 @@
 import { tx } from '../../lib/i18n';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { MapPinned, Plus, Pencil, Trash2, Check, X, MapPin, Info } from 'lucide-react';
+import { MapPinned, Plus, Pencil, Trash2, Check, X, MapPin } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, SkeletonRows } from '../../components/ui';
 import { listPlaces, createGovernorate, renameGovernorate, deleteGovernorate, createCity, updateCity, deleteCity } from '../../services/adminService';
-import { isApiConfigured } from '../../services/http';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { useToast } from '../../context/ToastContext';
 import { useCatalog } from '../../context/CatalogContext';
@@ -87,7 +86,6 @@ export default function AdminPlaces() {
   const [renameErr, setRenameErr] = useState('');
   const [cityForm, setCityForm] = useState(null);   // { city } | { city: null }
   const [del, setDel] = useState(null);   // { kind: 'governorate' | 'city', item }
-  const readOnly = !isApiConfigured();
   const refresh = async () => { await reload(); await reloadCatalog().catch(() => {}); };
 
   const govs = data || [];
@@ -106,7 +104,6 @@ export default function AdminPlaces() {
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
       <div className="page-head" style={{ marginBottom: 0 }}><div><h1>{tx('Places')}</h1><p>{tx('Governorates and cities used by sign-up, profiles, clinics and the search filters.')}</p></div></div>
-      {readOnly && <div className="banner"><Info aria-hidden /><div>{tx('Demo mode: places can be viewed here; adding, renaming and deleting need the ClinicFinder server.')}</div></div>}
       {error ? <ErrorState error={error} onRetry={reload} /> : (
         <div className="split" style={{ gridTemplateColumns: '320px minmax(0, 1fr)' }}>
           <aside className="stack" style={{ '--gap': '16px' }}>
@@ -132,10 +129,8 @@ export default function AdminPlaces() {
                             <span className="strong">{tx(g.name)}</span>
                             <span className="tiny muted" style={{ display: 'block' }}>{tx(g.cities.length === 1 ? '{0} city' : '{0} cities', { 0: g.cities.length })}{inUse(g.usage) ? ` · ${usageText(g.usage)}` : ''}</span>
                           </button>
-                          {!readOnly && <>
-                            <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setRename({ id: g.id, name: g.name })} aria-label={tx('Rename {0}', { 0: g.name })} />
-                            <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDel({ kind: 'governorate', item: g })} aria-label={tx('Delete {0}', { 0: g.name })} />
-                          </>}
+                          <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setRename({ id: g.id, name: g.name })} aria-label={tx('Rename {0}', { 0: g.name })} />
+                          <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDel({ kind: 'governorate', item: g })} aria-label={tx('Delete {0}', { 0: g.name })} />
                         </div>
                       )}
                     </li>
@@ -143,20 +138,18 @@ export default function AdminPlaces() {
                 </ul>
               )}
             </section>
-            {!readOnly && (
-              <form className="panel panel-pad stack" onSubmit={addGov} noValidate>
-                <h2 style={{ fontSize: 15 }}>{tx('Add a governorate')}</h2>
-                <Input value={newGov} onChange={(e) => { setNewGov(e.target.value); setGovErr(''); }} placeholder={tx('Governorate name')} aria-label={tx('Governorate name')} maxLength={50} aria-invalid={govErr ? 'true' : undefined} />
-                {govErr && <span className="field-error" role="alert">{govErr}</span>}
-                <Button type="submit" icon={Plus} disabled={newGov.trim().length < 2}>{tx('Add governorate')}</Button>
-              </form>
-            )}
+            <form className="panel panel-pad stack" onSubmit={addGov} noValidate>
+              <h2 style={{ fontSize: 15 }}>{tx('Add a governorate')}</h2>
+              <Input value={newGov} onChange={(e) => { setNewGov(e.target.value); setGovErr(''); }} placeholder={tx('Governorate name')} aria-label={tx('Governorate name')} maxLength={50} aria-invalid={govErr ? 'true' : undefined} />
+              {govErr && <span className="field-error" role="alert">{govErr}</span>}
+              <Button type="submit" icon={Plus} disabled={newGov.trim().length < 2}>{tx('Add governorate')}</Button>
+            </form>
           </aside>
 
           <section className="panel panel-flush" aria-label={gov ? tx('Cities of {0}', { 0: gov.name }) : tx('Cities')}>
             <div className="row between wrap" style={{ padding: '14px 18px 8px' }}>
               <h2 style={{ fontSize: 15 }}>{gov ? tx('Cities of {0}', { 0: tx(gov.name) }) : tx('Cities')}</h2>
-              {gov && !readOnly && <Button size="sm" icon={Plus} onClick={() => setCityForm({ city: null })}>{tx('Add city')}</Button>}
+              {gov && <Button size="sm" icon={Plus} onClick={() => setCityForm({ city: null })}>{tx('Add city')}</Button>}
             </div>
             {loading ? <div style={{ padding: 18 }}><SkeletonRows rows={6} /></div> : !gov ? <EmptyState icon={MapPinned} title={tx('No governorates yet')} /> : gov.cities.length === 0 ? (
               <EmptyState icon={MapPin} title={tx('No cities in this governorate yet')}>{tx('Add the towns where doctors, clinics and patients are.')}</EmptyState>
@@ -167,13 +160,11 @@ export default function AdminPlaces() {
                     <MapPin size={16} aria-hidden className="muted" />
                     <div className="grow">
                       <div className="strong">{tx(c.name)}</div>
-                      <div className="tiny muted">{inUse(c.usage) ? usageText(c.usage) : tx('Not used yet')}{!c.location && !readOnly ? ` · ${tx('no town centre')}` : ''}</div>
+                      <div className="tiny muted">{inUse(c.usage) ? usageText(c.usage) : tx('Not used yet')}{!c.location ? ` · ${tx('no town centre')}` : ''}</div>
                     </div>
                     {inUse(c.usage) && <Badge tone="teal">{tx('In use')}</Badge>}
-                    {!readOnly && <>
-                      <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setCityForm({ city: c })} aria-label={tx('Edit {0}', { 0: c.name })} />
-                      <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDel({ kind: 'city', item: c })} aria-label={tx('Delete {0}', { 0: c.name })} />
-                    </>}
+                    <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setCityForm({ city: c })} aria-label={tx('Edit {0}', { 0: c.name })} />
+                    <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDel({ kind: 'city', item: c })} aria-label={tx('Delete {0}', { 0: c.name })} />
                   </li>
                 ))}
               </ul>

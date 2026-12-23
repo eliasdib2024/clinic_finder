@@ -31,7 +31,7 @@ export function doctorView(db, d, { withNext = true, apptsByDoctor } = {}) {
     clinic: clinic || null,
     location: clinic
       ? { name: clinic.name, address: clinic.address, city: tx(clinic.city), phone: clinic.phone, type: clinic.type }
-      : { name: d.practice?.name || tx('Private practice'), address: d.practice?.address || '', city: tx(d.city), phone: d.practice?.phone || user.phone, type: 'private' },
+      : { name: d.practice?.name || tx('Private practice'), address: d.practice?.address || '', city: tx(d.city), phone: d.practice?.phone || user.phone, type: '' },   // own practice: no clinic type
     languageNames: d.languages.map((id) => tx(nameOf(db.catalog.languages, id))),
     insuranceNames: d.insurances.map((id) => tx(nameOf(db.catalog.insurers, id))),
     nextAvailable: withNext ? nextAvailable(d, appts) : undefined,

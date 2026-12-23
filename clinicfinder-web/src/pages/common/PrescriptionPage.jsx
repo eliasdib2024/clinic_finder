@@ -1,12 +1,11 @@
-import { tx, getLang } from '../../lib/i18n';
+import { tx, getLang, LANGS } from '../../lib/i18n';
 import { useEffect, useState } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import { prescriptionFileName } from '../../lib/format';
 import { ArrowLeft, Printer, Copy, ShieldCheck, Mail } from 'lucide-react';
 import { Button, Skeleton, ErrorState, ConfirmDialog, Field, Select } from '../../components/ui';
 
-// Languages the email and its PDF can be written in
-const EMAIL_LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'fr', label: 'French' }, { value: 'ar', label: 'Arabic' }];
+// The email and its PDF can be written in any of the website's languages (LANGS: en, fr, ar)
 import { PrescriptionDocument } from '../../components/shared/PrescriptionDocument';
 import { getPrescription, emailPrescription } from '../../services/prescriptionService';
 import { useAsync, useDocumentTitle } from '../../hooks';
@@ -35,7 +34,7 @@ export default function PrescriptionPage() {
   // Doctor only: send the prescription to the patient's email address as a PDF
   const [mailOpen, setMailOpen] = useState(false);
   const [mailLang, setMailLang] = useState('en');
-  const openMail = () => { setMailLang(EMAIL_LANGUAGES.some((l) => l.value === getLang()) ? getLang() : 'en'); setMailOpen(true); };   // the page's language by default
+  const openMail = () => { setMailLang(LANGS.some((l) => l.id === getLang()) ? getLang() : 'en'); setMailOpen(true); };   // the page's language by default
   const sendEmail = async () => {
     const r = await emailPrescription(data.id, { language: mailLang });
     toast.success(tx('Prescription sent'), {
@@ -64,7 +63,7 @@ export default function PrescriptionPage() {
           description={tx('A PDF of prescription {0} will be sent to {1}. The patient can show it at the pharmacy or print it.', { 0: data.code, 1: data.patient.email || tx('their email address') })}
           confirmLabel={tx('Send email')} cancelLabel={tx('Cancel')}>
           <Field label={tx('Language of the email and the PDF')}>
-            <Select value={mailLang} onChange={(e) => setMailLang(e.target.value)} options={EMAIL_LANGUAGES.map((l) => ({ value: l.value, label: tx(l.label) }))} />
+            <Select value={mailLang} onChange={(e) => setMailLang(e.target.value)} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} />
           </Field>
         </ConfirmDialog>
       )}

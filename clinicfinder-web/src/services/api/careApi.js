@@ -1,6 +1,6 @@
 // Care endpoints of clinicfinder-api: the doctor's week, free slots, appointments, prescriptions,
 // the doctor's patients and notifications. Every answer is turned into the shape the pages already use
-// (the same shape the browser mock returns), so the pages do not need to know where the data comes from.
+// (the shape the pages use), so the pages do not need to know the API's field names.
 import { http } from '../http';
 import { tx } from '../../lib/i18n';
 import { translated } from './authApi';

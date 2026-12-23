@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { initials, withDoctorTitle, stripDoctorTitle } from '../../lib/format';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { UserRound, HeartPulse, Lock, Bell, Globe, ShieldAlert, Mail, Phone, LogOut, Trash2, RotateCcw, X, Plus } from 'lucide-react';
-import { Avatar, Badge, Button, Checkbox, ConfirmDialog, Field, Input, PasswordInput, PasswordStrength, Select, Switch, Tabs, Modal } from '../../components/ui';
+import { UserRound, HeartPulse, Lock, Bell, Globe, ShieldAlert, Mail, Phone, LogOut, Trash2, X, Plus } from 'lucide-react';
+import { Avatar, Badge, Button, Checkbox, Field, Input, PasswordInput, PasswordStrength, Select, Switch, Tabs, Modal } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
@@ -13,9 +13,6 @@ import { useDocumentTitle } from '../../hooks';
 import { updateProfile, updateHealth, updateSettings, deleteAccount } from '../../services/userService';
 import { useSignOut } from '../../components/shared/SignOut';
 import { changePassword } from '../../services/authService';
-import { resetDb } from '../../services/db';
-import { DEMO_DATA } from '../../services/seed';
-import { BLOOD_TYPES } from '../../lib/constants';
 import { LANGS } from '../../lib/i18n';
 import { email as vEmail, lebanesePhone, formatLebanesePhone, password as vPassword, confirmPassword, validate } from '../../lib/validators';
 
@@ -63,6 +60,7 @@ function LiveNamePreview({ name, savedName, hueKey, prefix, meta }) {
 }
 
 function ProfileTab() {
+  const { genderOptions } = useCatalog();   // the genders table
   const { user, setUser } = useAuth();
   const toast = useToast();
   const [v, setV] = useState({ name: user.role === 'doctor' ? stripDoctorTitle(user.name) : user.name, email: user.email, phone: formatLebanesePhone(user.phone), gender: user.gender || '' });
@@ -92,7 +90,7 @@ function ProfileTab() {
         <Field label={tx('Email')} error={errors.email} required><Input icon={Mail} type="email" value={v.email} onChange={set('email')} autoComplete="email" /></Field>
         <Field label={tx('Mobile number')} error={errors.phone} required><Input icon={Phone} type="tel" value={v.phone} onChange={set('phone')} autoComplete="tel" /></Field>
       </div>
-      <Field label={tx('Gender')}><Select value={v.gender} onChange={set('gender')} placeholder={tx('Prefer not to say')} options={[{ value: 'f', label: 'Female' }, { value: 'm', label: 'Male' }]} /></Field>
+      <Field label={tx('Gender')}><Select value={v.gender} onChange={set('gender')} placeholder={tx('Prefer not to say')} options={genderOptions} /></Field>
       <div><Button type="submit" loading={busy}>{tx('Save changes')}</Button></div>
     </form>
   );
@@ -101,7 +99,7 @@ function ProfileTab() {
 function HealthTab() {
   const { governorates: GOVERNORATES, citiesOf } = useCatalog();   // governorates and cities from the database (Admin → Places)
   const { user, setUser } = useAuth();
-  const { insurers } = useCatalog();
+  const { insurers, bloodTypes } = useCatalog();   // insurers and blood types from the database
   const toast = useToast();
   const p = user.patient || {};
   const [v, setV] = useState({ bloodType: p.bloodType || '', allergies: p.allergies || [], noKnownAllergies: !!p.noKnownAllergies, insuranceId: p.insuranceId || '', insuranceNumber: p.insuranceNumber || '', dob: p.dob || '', governorate: p.governorate || '', city: p.city || '', emergencyContact: p.emergencyContact || '' });
@@ -128,7 +126,7 @@ function HealthTab() {
         'Shared only with doctors you book, so they can prepare and avoid prescribing something you’re allergic to.'
       )}</p>
       <div className="grid grid-2" style={{ '--gap': '14px' }}>
-        <Field label={tx('Blood type')}><Select value={v.bloodType} onChange={set('bloodType')} placeholder={tx('Unknown')} options={BLOOD_TYPES} /></Field>
+        <Field label={tx('Blood type')}><Select value={v.bloodType} onChange={set('bloodType')} placeholder={tx('Unknown')} options={bloodTypes.map((b) => b.name)} /></Field>
         <Field label={tx('Date of birth')} error={errors.dob}><Input type="date" value={v.dob} onChange={set('dob')} max={new Date().toISOString().slice(0, 10)} /></Field>
       </div>
       <div className="row field-with-action">
@@ -236,11 +234,10 @@ function LanguageTab() {
 }
 
 function AccountTab() {
-  const { user, logout, setUser } = useAuth();
+  const { user, setUser } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [reset, setReset] = useState(false);
   // Delete for good: the password and the email typed again
   const [del, setDel] = useState(false);
   const [delForm, setDelForm] = useState({ password: '', confirm: '' });
@@ -259,11 +256,6 @@ function AccountTab() {
   return (
     <div className="stack" style={{ maxWidth: 620, '--gap': '20px' }}>
       <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Sign out')}</div><div className="small muted">{tx('End your session on this device.')}</div></div><Button variant="secondary" icon={LogOut} onClick={signOut.ask}>{tx('Sign out')}</Button></div>
-      {DEMO_DATA && (
-      <div className="panel panel-pad row between wrap"><div><div className="strong">{tx('Reset demo data')}</div><div className="small muted">{tx(
-        'Restore the original demo doctors, patients and bookings. You’ll be signed out.'
-      )}</div></div><Button variant="secondary" icon={RotateCcw} onClick={() => setReset(true)}>{tx('Reset data')}</Button></div>
-      )}
       {user.role !== 'admin' && (
         <div className="panel panel-pad row between wrap" style={{ borderColor: '#f5c6d0' }}><div><div className="strong" style={{ color: 'var(--rose)' }}>{tx('Delete account')}</div><div className="small muted">{tx('Removes your account, your appointments and your prescriptions for good. This cannot be undone.')}</div></div><Button variant="danger" icon={Trash2} onClick={() => setDel(true)}>{tx('Delete account')}</Button></div>
       )}
@@ -283,10 +275,6 @@ function AccountTab() {
         </div>
       </Modal>
       {signOut.dialog}
-      <ConfirmDialog open={reset} onClose={() => setReset(false)} title={tx('Reset all demo data?')} confirmLabel={tx('Reset data')} description={tx(
-        'Every change made in this browser — bookings, prescriptions, accounts — will be replaced with the original demo data.'
-      )}
-        onConfirm={async () => { resetDb(); await logout().catch(() => {}); window.location.assign(import.meta.env.VITE_ROUTER === 'hash' ? './#/login' : '/login'); }} />
     </div>
   );
 }

@@ -1,13 +1,13 @@
 import { test, expect, devices } from '@playwright/test';
+import { signIn, ACCOUNTS } from './helpers';
 
 // Regression: on phones, navigating through the slide-out menu used to leave the drawer's
 // invisible overlay on screen, so the app "froze" and ignored every tap.
 test.use({ ...devices['Pixel 5'] });
 
-for (const [index, role] of [[0, 'patient'], [1, 'doctor'], [2, 'admin']]) {
+for (const role of ['Patient', 'Doctor', 'Admin']) {
   test(`${role}: every menu link can be tapped on a phone without freezing the app`, async ({ page }) => {
-    await page.goto('/login');
-    await page.locator('.demo-box button').nth(index).tap();
+    await signIn(page, ACCOUNTS[role]);
     await page.waitForURL((u) => !u.pathname.startsWith('/login'));
 
     await page.locator('.menu-toggle').tap();
