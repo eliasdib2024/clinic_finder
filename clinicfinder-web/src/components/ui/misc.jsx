@@ -252,3 +252,31 @@ export function PulseLine({ width = 600, height = 60, progress, className, strok
     </svg>
   );
 }
+
+/**
+ * Page buttons for a list the server pages. `pagination` is the API's metadata
+ * ({ page, pageSize, total, totalPages, hasNextPage, hasPreviousPage }); onChange(page) asks for another page.
+ * Long lists show the first, the last and the pages around the current one.
+ */
+export function Pager({ pagination, onChange, style }) {
+  if (!pagination || pagination.totalPages <= 1) return null;
+  const { page, pageSize, total, totalPages, hasNextPage, hasPreviousPage } = pagination;
+  const near = new Set([1, totalPages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= totalPages));
+  const shown = [...near].sort((a, b) => a - b);
+  const go = (n) => { onChange(n); window.scrollTo?.({ top: 0, behavior: 'smooth' }); };
+  const from = Math.min(total, (page - 1) * pageSize + 1);
+  const to = Math.min(total, page * pageSize);
+  return (
+    <nav className="pager" aria-label={tx('Pagination')} style={style}>
+      <button type="button" disabled={!hasPreviousPage} onClick={() => go(page - 1)} aria-label={tx('Previous page')}>‹</button>
+      {shown.map((n, i) => (
+        <span key={n} style={{ display: 'contents' }}>
+          {i > 0 && n - shown[i - 1] > 1 && <span className="muted" aria-hidden style={{ alignSelf: 'center' }}>…</span>}
+          <button type="button" aria-current={n === page ? 'page' : undefined} onClick={() => go(n)}>{n}</button>
+        </span>
+      ))}
+      <button type="button" disabled={!hasNextPage} onClick={() => go(page + 1)} aria-label={tx('Next page')}>›</button>
+      <span className="small muted" style={{ alignSelf: 'center', marginInlineStart: 8 }}>{tx('{0}–{1} of {2}', { 0: from, 1: to, 2: total })}</span>
+    </nav>
+  );
+}

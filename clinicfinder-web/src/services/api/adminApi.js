@@ -1,19 +1,21 @@
 // Admin endpoints of clinicfinder-api: doctor applications.
 // The list comes from the database (GET /doctors), so every admin, on any browser, sees the same applications.
-import { http } from '../http';
+import { http, queryString } from '../http';
 import { translated } from './authApi';
 import { mirrorDoctorApplications, mirrorUsers, forgetUser } from './bridge';
 import { getDb, ApiError } from '../db';
 import { tx } from '../../lib/i18n';
-import { appClinic, appGovernorateId, appSpecialtyId, cityIdFor, clinicTypeIdFor, syncCatalog } from './lookups';
+import { appClinic, appGovernorateId, appSpecialtyId, cityIdFor, clinicTypeIdFor, governorateIdFor, syncCatalog } from './lookups';
 import { normalizeLebanesePhone } from '../../lib/validators';
 
-/** Applications with this status ('pending' | 'approved' | 'rejected' | 'all'), oldest first. Returns browser doctor ids. */
-export async function listDoctorApplications(status = 'pending') {
+/**
+ * One page of applications with this status ('pending' | 'approved' | 'rejected' | 'all'), oldest first.
+ * Returns { ids: browser doctor ids, total, pagination, counts: { all, pending, approved, rejected } }.
+ */
+export async function listDoctorApplications(status = 'pending', { q, page = 1, pageSize = 20 } = {}) {
   try {
-    const query = status === 'all' ? '' : `verification=${status}&`;
-    const { items } = await http.get(`/doctors?${query}pageSize=100`);
-    return await mirrorDoctorApplications(items);
+    const res = await http.get(`/doctors?${queryString({ verification: status === 'all' ? undefined : status, q: q?.trim(), page, pageSize })}`);
+    return { ids: await mirrorDoctorApplications(res.items), total: res.total, pagination: res.pagination, counts: res.counts };
   } catch (err) { throw translated(err); }
 }
 
@@ -40,17 +42,15 @@ export const getStats = ({ days = 14 } = {}) => api(async () => {
 });
 
 // ---- Users (patients and doctors; administrators are not listed)
-export const listUsers = ({ role = 'all', status = 'all', q = '' } = {}) => api(async () => {
-  const items = [];
-  for (let page = 1; page <= 50; page++) {
-    const query = new URLSearchParams({ page, pageSize: 100, ...(role !== 'all' && { role }), ...(status !== 'all' && { status }), ...(q.trim() && { search: q.trim() }) });
-    const res = await http.get(`/users?${query}`);
-    items.push(...res.items.filter((u) => u.role !== 'admin'));
-    if (page * 100 >= res.total) break;
-  }
+/** One page of users, filtered, searched and sorted by the API → { items, total, pagination } */
+export const listUsers = ({ role = 'all', status = 'all', q = '', sortBy, order, page = 1, pageSize = 20 } = {}) => api(async () => {
+  const res = await http.get(`/users?${queryString({
+    role: role === 'all' ? ['patient', 'doctor'] : role, status: status === 'all' ? undefined : status, search: q.trim(), sortBy, order, page, pageSize,
+  })}`);
+  const items = res.items;
   const users = await mirrorUsers(items);
   const db = getDb();
-  return users.map((u, i) => {
+  const rows = users.map((u, i) => {
     const d = u.role === 'doctor' ? db.doctors.find((x) => x.userId === u.id) : null;
     return {
       ...u,
@@ -61,6 +61,7 @@ export const listUsers = ({ role = 'all', status = 'all', q = '' } = {}) => api(
       upcoming: items[i].upcoming ?? 0,
     };
   });
+  return { items: rows, total: res.total, pagination: res.pagination };
 });
 
 export const setUserStatus = (userId, status, reason = '') => api(async () => {
@@ -97,7 +98,16 @@ const clinicFields = { fieldMap: { typeId: 'type', cityId: 'city' } };
 const clinicView = (c) => ({ ...appClinic(c), doctors: c.doctors, createdAt: c.createdAt });
 const clinicApiId = (id) => getDb().clinics.find((c) => c.id === id)?.apiId ?? Number(String(id).replace(/^c/, ''));
 
-export const listClinics = () => api(async () => (await http.get('/admin/clinics')).items.map(clinicView));
+/**
+ * One page of clinics: { q, governorate (the app's id, e.g. 'beirut'), pinless, sortBy, order, page, pageSize }
+ * → { items, total, pagination, withoutLocation }
+ */
+export const listClinics = ({ q = '', governorate = '', pinless = false, sortBy, order, page = 1, pageSize = 20 } = {}) => api(async () => {
+  const governorateId = governorate ? await governorateIdFor(governorate) : undefined;
+  if (governorate && !governorateId) return { items: [], total: 0, pagination: { page: 1, pageSize, limit: pageSize, total: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false }, withoutLocation: 0 };
+  const res = await http.get(`/admin/clinics?${queryString({ q: q.trim(), governorateId, hasLocation: pinless ? 'false' : undefined, sortBy, order, page, pageSize })}`);
+  return { items: res.items.map(clinicView), total: res.total, pagination: res.pagination, withoutLocation: res.withoutLocation };
+});
 export const createClinic = (data) => api(async () => {
   const c = clinicView(await http.post('/admin/clinics', await clinicBody(data), clinicFields));
   await syncCatalog({ fresh: true });

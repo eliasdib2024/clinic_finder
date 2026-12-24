@@ -1,11 +1,11 @@
 // Doctors: public search/profile/slots, and the doctor's own profile, schedule and patients – from clinicfinder-api.
 // The doctors found are kept in the browser copy of API data (services/db.js), so the profile and booking
-// pages open instantly; filters, text search, sorting and pages are applied here to those database doctors.
+// pages open instantly. Searching, filtering, sorting and paging are done by the API (GET /directory/doctors).
 import { tx } from '../lib/i18n';
 import { ApiError, request, currentUser, requireUser, getDb } from './db';
 import { doctorView } from './serializers';
 import { validateSchedule, BOOKING_WINDOW_DAYS } from '../lib/schedule';
-import { todayISO, diffDays, timeToMinutes } from '../lib/dates';
+import { todayISO } from '../lib/dates';
 import { fee as vFee, lebanesePhone, required } from '../lib/validators';
 import { citiesOf } from '../lib/constants';
 import { LIMITS, lengthError } from '../lib/limits';
@@ -13,6 +13,7 @@ import * as profileApi from './api/profileApi';
 import * as directoryApi from './api/directoryApi';
 import * as careApi from './api/careApi';
 import { apiIdOfPublicDoctor } from './api/bridge';
+import { appSpecialtyId } from './api/lookups';
 
 const apiDoctorIdOf = (doctorId) => careApi.doctorApiId(doctorId, getDb().doctors.find((d) => d.id === doctorId)?.apiId);
 
@@ -43,64 +44,30 @@ export const SORTS = [
   { id: 'fee-asc', label: 'Fee: low to high' },
   { id: 'fee-desc', label: 'Fee: high to low' },
   { id: 'experience', label: 'Most experienced' },
+  { id: 'name', label: 'Name (A–Z)' },
 ];
 
 /**
- * Search verified doctors.
+ * Search verified doctors. Everything – text search, filters, availability, sorting and pages – is done by the API;
+ * this only turns the page's filter values into its parameters and the doctors it returns into the page's shape.
  * filters: q, specialty, governorate, city, minFee, maxFee, languages[], insurances[], myInsurance,
  *          availability ('today'|'week'), minRating, minExperience, video, sort, page, pageSize
  * where:   { origin: { latitude, longitude }, withinKm } – adds each doctor's distance and the "nearest" sort.
- *
- * With the API, the database returns the doctors matching its filters (real, verified doctors only);
- * availability, text search, sorting and pages are then applied here, on the same doctors.
+ * → { items, total, page, pageSize, pages, pagination }
  */
 export async function searchDoctors(filters = {}, where = {}) {
-  const { ids, distances } = await directoryApi.searchDirectory(filters, where);
-  return localSearch(filters, { only: new Set(ids), distances });
-}
-
-function localSearch(filters, { only, distances }) {
+  // "Only my insurance": the signed-in patient's insurer
+  const myInsurer = filters.myInsurance ? await request((db) => currentUser(db)?.patient?.insuranceId || null) : null;
+  const { ids, distances, total, pagination, facets } = await directoryApi.searchDirectory({ ...filters, myInsurance: myInsurer || undefined }, where);
   return request((db) => {
-    const me = currentUser(db);
-    const myIns = me?.patient?.insuranceId;
     const byDoc = groupAppts(db);
-    const today = todayISO();
-    const q = (filters.q || '').trim().toLowerCase();
-
-    let items = db.doctors.filter((d) => visible(db, d) && (!only || only.has(d.id)))
+    const items = ids.map((id) => db.doctors.find((d) => d.id === id)).filter((d) => d && visible(db, d))
       .map((d) => ({ ...doctorView(db, d, { apptsByDoctor: byDoc }), distanceKm: distances?.[d.id]?.km ?? null, distanceApprox: !!distances?.[d.id]?.approx }));
-
-    if (q) items = items.filter((d) => [d.name, d.specialty, d.city, d.location.name, d.governorateName].some((s) => s?.toLowerCase().includes(q)));
-    if (filters.specialty) items = items.filter((d) => d.specialtyId === filters.specialty);
-    if (filters.governorate) items = items.filter((d) => d.governorate === filters.governorate);
-    if (filters.city) items = items.filter((d) => d.city === filters.city);
-    if (filters.minFee !== undefined && filters.minFee !== '') items = items.filter((d) => d.fee >= Number(filters.minFee));
-    if (filters.maxFee !== undefined && filters.maxFee !== '') items = items.filter((d) => d.fee <= Number(filters.maxFee));
-    if (filters.languages?.length) items = items.filter((d) => filters.languages.some((l) => d.languages.includes(l)));   // speaks at least one
-    if (filters.insurances?.length) items = items.filter((d) => filters.insurances.some((i) => d.insurances.includes(i)));
-    if (filters.myInsurance && myIns) items = items.filter((d) => d.insurances.includes(myIns));
-    if (filters.minRating) items = items.filter((d) => d.rating >= Number(filters.minRating));
-    if (filters.minExperience) items = items.filter((d) => d.experience >= Number(filters.minExperience));
-    if (filters.video) items = items.filter((d) => d.videoConsult);
-    if (filters.availability === 'today') items = items.filter((d) => d.nextAvailable?.date === today);
-    if (filters.availability === 'week') items = items.filter((d) => d.nextAvailable && diffDays(d.nextAvailable.date, today) < 7);
-
-    const soonKey = (d) => (d.nextAvailable ? diffDays(d.nextAvailable.date, today) * 1440 + timeToMinutes(d.nextAvailable.time) : Infinity);
-    const sorters = {
-      recommended: (a, b) => (b.rating * 20 + Math.min(b.reviewsCount, 200) / 10 - (b.nextAvailable ? diffDays(b.nextAvailable.date, today) : 30)) - (a.rating * 20 + Math.min(a.reviewsCount, 200) / 10 - (a.nextAvailable ? diffDays(a.nextAvailable.date, today) : 30)),
-      soonest: (a, b) => soonKey(a) - soonKey(b),
-      rating: (a, b) => b.rating - a.rating || b.reviewsCount - a.reviewsCount,
-      'fee-asc': (a, b) => a.fee - b.fee,
-      'fee-desc': (a, b) => b.fee - a.fee,
-      experience: (a, b) => b.experience - a.experience,
-      nearest: (a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity),
+    return {
+      items, total, page: pagination.page, pageSize: pagination.pageSize, pages: Math.max(1, pagination.totalPages), pagination,
+      // facets: true → doctors per specialty (the app's specialty ids) and the average rating, counted by the database
+      ...(facets && { facets: { ...facets, specialties: facets.specialties.map((s) => ({ ...s, id: appSpecialtyId(s.name) })) } }),
     };
-    items.sort(sorters[filters.sort] || sorters.recommended);
-
-    const total = items.length;
-    const pageSize = Number(filters.pageSize) || 12;
-    const page = Math.max(1, Number(filters.page) || 1);
-    return { items: items.slice((page - 1) * pageSize, page * pageSize), total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
   });
 }
 
@@ -218,8 +185,9 @@ export async function resubmitVerification(changes = {}) {
   return request((db) => doctorView(db, myDoctor(db).d));
 }
 
-export function getMyPatients() {
-  return careApi.listMyPatients();
+/** One page of the doctor's patients: { q, filter, sortBy, order, page, pageSize } → { items, total, pagination } */
+export function getMyPatients(params = {}) {
+  return careApi.listMyPatients(params);
 }
 
 export function getPatientRecord(patientId) {

@@ -9,8 +9,20 @@ info:
     click **Authorize** above and paste it. Every request marked with a lock then sends
     `Authorization: Bearer <token>`.
 
-    **Errors** always use RFC 9457 problem details (`application/problem+json`). When fields are wrong,
-    `errors` lists every problem with the field it belongs to.
+    **Errors** always have the same shape (`application/problem+json`):
+    `{ success: false, error: { code, message, details } }` – `code` is a stable UPPER_SNAKE_CASE identifier
+    specific to the operation (`LOGIN_INVALID_CREDENTIALS`, `APPOINTMENT_SLOT_UNAVAILABLE`, `DOCTOR_NOT_FOUND`,
+    `DOCTOR_SEARCH_INVALID_QUERY`…), `message` is safe to show, `details` lists every invalid field (or is null).
+    The RFC 9457 fields (`type`, `title`, `status`, `detail`, `instance`, `errors`) and a `requestId` are kept
+    alongside for compatibility. No stack trace, database message or internal detail is ever returned.
+    The website shows `message` in French or Arabic through its translation tables (keyed by the English text).
+
+    **Lists** are searched, filtered, sorted and paged by the server. Every list takes `page` (from 1),
+    `pageSize` (or its alias `limit`, at most 100), `sortBy` (an allowlist per list) and `order` (`asc`|`desc`), and
+    answers `{ items, pagination: { page, pageSize, limit, total, totalPages, hasNextPage, hasPreviousPage } }`
+    (plus the older `total`, `page`, `pageSize`, `pages`). A page past the end is an empty `items` with the real totals.
+    Search (`q`) is partial and case-insensitive; `%`, `_` and `\` are matched literally. Ties are broken by id,
+    so pages never overlap.
 
     **Ids** for cities, specialties, insurances, languages, genders and clinics come from `GET /lookups`.
   contact: { name: ClinicFinder support, email: support@clinicfinder.lb }
@@ -114,9 +126,14 @@ paths:
         Only approved doctors with an active account and a confirmed email. Every filter is optional.
         With `lat`/`lng` each doctor gets `distanceKm` and the list is sorted nearest first. A doctor who has not set
         an exact location yet is measured to the centre of their town (`distanceApprox: true`).
-        Returns at most 500 doctors (no paging yet – the website pages and sorts the list itself).
+        Searching, filtering, availability, sorting and paging are all done by the server.
+        `q` matches the doctor's name, specialty, practice or clinic name, city and governorate;
+        `matchSpecialtyIds` adds specialties whose translated name matched on the website.
+        `recommended` ranks by rating, number of reviews and how soon the doctor is free; `soonest` by the next free slot.
       security: []
       parameters:
+        - $ref: "#/components/parameters/Q"
+        - { name: matchSpecialtyIds, in: query, schema: { type: string, examples: ["2,7"] }, description: "Comma-separated specialty ids that also match `q`" }
         - { name: specialtyId, in: query, schema: { type: integer, minimum: 1 } }
         - { name: governorateId, in: query, schema: { type: integer, minimum: 1 } }
         - { name: cityId, in: query, schema: { type: integer, minimum: 1 }, description: "For a clinic doctor, the clinic's city" }
@@ -124,23 +141,38 @@ paths:
         - { name: maxFee, in: query, schema: { type: number, minimum: 0, maximum: 1000 } }
         - { name: languageIds, in: query, schema: { type: string, examples: ["1,4"] }, description: Comma-separated – the doctor speaks ALL of them }
         - { name: insuranceIds, in: query, schema: { type: string, examples: ["1,5"] }, description: Comma-separated – the doctor accepts ANY of them }
+        - { name: acceptsInsuranceId, in: query, schema: { type: integer, minimum: 1 }, description: "The doctor accepts this insurer (the patient's own)" }
+        - { name: availability, in: query, schema: { type: string, enum: [today, week] }, description: A free slot today / within 7 days }
         - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 5 } }
         - { name: minExperience, in: query, schema: { type: integer, minimum: 0, maximum: 60 } }
         - { name: video, in: query, schema: { type: boolean } }
         - { name: lat, in: query, schema: { type: number, minimum: 33.0, maximum: 34.75 }, description: With lng }
         - { name: lng, in: query, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: With lat }
         - { name: withinKm, in: query, schema: { type: number, minimum: 0.5, maximum: 200 }, description: Needs lat/lng }
+        - { name: facets, in: query, schema: { type: boolean }, description: "Also return counts per specialty and the average rating of the matches" }
+        - { name: sortBy, in: query, schema: { type: string, enum: [recommended, nearest, soonest, rating, fee, experience, name] }, description: "Default: nearest with lat/lng, else recommended. nearest needs lat/lng" }
+        - $ref: "#/components/parameters/Order"
+        - $ref: "#/components/parameters/Page"
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 12 } }
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Matching doctors
+          description: One page of matching doctors
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  total: { type: integer }
-                  centre: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
-                  items: { type: array, items: { $ref: "#/components/schemas/PublicDoctor" } }
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    properties:
+                      centre: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+                      items: { type: array, items: { $ref: "#/components/schemas/PublicDoctor" } }
+                      facets:
+                        type: object
+                        properties:
+                          specialties: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, count: { type: integer } } } }
+                          averageRating: { type: [number, "null"] }
+                          ratedCount: { type: integer }
         "422": { $ref: "#/components/responses/ValidationError" }
   /directory/doctors/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -247,10 +279,15 @@ paths:
       parameters:
         - { name: hidden, in: query, schema: { type: boolean } }
         - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Doctor or patient name, or text" }
+        - { name: rating, in: query, schema: { type: integer, minimum: 1, maximum: 5 } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [createdAt, rating], default: createdAt } }
+        - $ref: "#/components/parameters/Order"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Limit"
       responses:
-        "200": { description: One page of reviews }
+        "200": { description: One page of reviews (PageInfo + items) }
+        "422": { $ref: "#/components/responses/ValidationError" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /reviews/{id}/visibility:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -494,11 +531,16 @@ paths:
       summary: Doctor applications (admin)
       parameters:
         - { name: verification, in: query, schema: { type: string, enum: [pending, approved, rejected] } }
+        - { $ref: "#/components/parameters/Q" }
+        - { name: specialtyId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [submittedAt, name, reviewedAt], default: submittedAt } }
+        - { $ref: "#/components/parameters/Order" }
         - { $ref: "#/components/parameters/Page" }
         - { $ref: "#/components/parameters/PageSize" }
+        - { $ref: "#/components/parameters/Limit" }
       responses:
         "200":
-          description: A page of applications, oldest first
+          description: "A page of applications, oldest first; `counts` gives every status tab ({ all, pending, approved, rejected })"
           content: { application/json: { schema: { $ref: "#/components/schemas/DoctorApplicationPage" } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -674,11 +716,14 @@ paths:
       tags: [Users]
       summary: List users (admin)
       parameters:
-        - { name: role, in: query, schema: { type: string, enum: [patient, doctor, admin] } }
+        - { name: role, in: query, schema: { type: string, examples: ["patient,doctor"] }, description: "patient, doctor, admin – one or several, comma-separated" }
         - { name: status, in: query, schema: { type: string, enum: [active, suspended, deactivated] } }
-        - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: "name, email or phone" }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: "name, email or phone (alias: q)" }
+        - { name: sortBy, in: query, schema: { type: string, enum: [createdAt, name, email], default: createdAt } }
+        - { $ref: "#/components/parameters/Order" }
         - { $ref: "#/components/parameters/Page" }
         - { $ref: "#/components/parameters/PageSize" }
+        - { $ref: "#/components/parameters/Limit" }
       responses:
         "200":
           description: A page of users, newest first
@@ -832,12 +877,37 @@ paths:
       summary: The caller's visits (patient, doctor; all for an admin)
       parameters:
         - { name: scope, in: query, schema: { type: string, enum: [upcoming, past, cancelled, all], default: all }, description: "upcoming: pending or confirmed and not over (12 h grace) · past: the rest except cancelled/declined · cancelled: cancelled or declined" }
-        - { name: status, in: query, schema: { type: string, enum: [pending, confirmed, declined, cancelled, completed, no-show] } }
+        - { name: status, in: query, schema: { type: string, examples: ["cancelled,declined"] }, description: "pending, confirmed, declined, cancelled, completed, no-show – one or several, comma-separated" }
         - { name: date, in: query, schema: { type: string, format: date } }
+        - $ref: "#/components/parameters/DateFrom"
+        - $ref: "#/components/parameters/DateTo"
+        - { name: type, in: query, schema: { type: string, enum: [in-person, video] } }
+        - { name: doctorId, in: query, schema: { type: integer, minimum: 1 }, description: "Admin or patient: one doctor's visits" }
+        - { name: patientId, in: query, schema: { type: integer, minimum: 1 }, description: "Admin or doctor: one patient's visits (user id)" }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Patient or doctor name, reason" }
+        - { name: sortBy, in: query, schema: { type: string, enum: [date, createdAt, status, upcomingFirst] }, description: "upcomingFirst: coming visits soonest first, then past ones latest first" }
+        - $ref: "#/components/parameters/Order"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Newest first (soonest first for upcoming or a single date)
-          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Appointment" } }, total: { type: integer } } } } }
+          description: "Newest first (soonest first for upcoming or a single date). `counts` covers every status and scope tab for the same search and dates"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Appointment" } }
+                      counts:
+                        type: object
+                        properties:
+                          all: { type: integer }
+                          byStatus: { type: object, additionalProperties: { type: integer } }
+                          byScope: { type: object, properties: { upcoming: { type: integer }, past: { type: integer }, cancelled: { type: integer } } }
+                          doctorsSeen: { type: integer, description: Different doctors with a completed visit }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -948,10 +1018,28 @@ paths:
       summary: The caller's prescriptions (patient or doctor; all for an admin)
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Searches the code, diagnosis, medications and names" }
+        - { name: doctorId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: patientId, in: query, schema: { type: integer, minimum: 1 }, description: The patient's user id }
+        - { name: medication, in: query, schema: { type: string, maxLength: 100 } }
+        - $ref: "#/components/parameters/DateFrom"
+        - $ref: "#/components/parameters/DateTo"
+        - { name: sortBy, in: query, schema: { type: string, enum: [date, createdAt, code], default: date } }
+        - { name: order, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Newest first
-          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Prescription" } }, total: { type: integer } } } } }
+          description: "Newest first; `facets.doctors` lists the doctors of the caller's prescriptions (for a filter)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Prescription" } }
+                      facets: { type: object, properties: { doctors: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -1077,10 +1165,24 @@ paths:
     get:
       tags: [Doctors]
       summary: Everyone who has booked with the signed-in doctor
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Name, email, phone or insurer" }
+        - { name: filter, in: query, schema: { type: string, enum: [upcoming, allergies] } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [lastVisit, nextVisit, name, visits], default: lastVisit } }
+        - $ref: "#/components/parameters/Order"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
           description: Most recently seen first
-          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/MyPatient" } }, total: { type: integer } } } } }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/MyPatient" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /doctors/me/patients/{id}:
@@ -1156,10 +1258,24 @@ paths:
       summary: Every clinic with how many doctors practise there
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Name, address or city" }
+        - { name: governorateId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: cityId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: typeId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: hasLocation, in: query, schema: { type: boolean }, description: "false: clinics still missing their map pin" }
+        - { name: sortBy, in: query, schema: { type: string, enum: [name, city, createdAt, doctors], default: name } }
+        - $ref: "#/components/parameters/Order"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Sorted by name
-          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/AdminClinic" } }, total: { type: integer } } } } }
+          description: "Sorted by name; `withoutLocation` counts every clinic still missing its map pin"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/AdminClinic" } }, withoutLocation: { type: integer } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -1436,6 +1552,11 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 }, description: Alias of pageSize }
+    Order: { name: order, in: query, schema: { type: string, enum: [asc, desc] } }
+    Q: { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Partial, case-insensitive search" }
+    DateFrom: { name: dateFrom, in: query, schema: { type: string, format: date } }
+    DateTo: { name: dateTo, in: query, schema: { type: string, format: date }, description: On or after dateFrom }
     Lat: { name: lat, in: query, required: true, schema: { type: number, minimum: 33.0, maximum: 34.75 }, description: "Latitude inside Lebanon, example: 33.8961" }
     Lng: { name: lng, in: query, required: true, schema: { type: number, minimum: 35.05, maximum: 36.7 }, description: "Longitude inside Lebanon, example: 35.4828" }
     RadiusKm: { name: radiusKm, in: query, schema: { type: number, minimum: 0.5, maximum: 100, default: 10 } }
@@ -1468,14 +1589,20 @@ components:
       description: Already in use (email, license), or the current state forbids it
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     ValidationError:
-      description: Invalid input – `errors` lists every problem
+      description: "Invalid input – `error.details` lists every problem. Codes: `<RESOURCE>_VALIDATION_FAILED` (body), `<RESOURCE>_INVALID_QUERY` (query), `<RESOURCE>_INVALID_PATH_PARAMETER` (path)"
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
+            success: false
+            error:
+              code: PATIENT_SIGNUP_VALIDATION_FAILED
+              message: Please fix the highlighted fields.
+              details: [{ in: body, field: email, message: Enter a valid email address. }]
             type: about:blank
             title: Unprocessable Content
             status: 422
+            code: PATIENT_SIGNUP_VALIDATION_FAILED
             detail: Please fix the highlighted fields.
             instance: /api/v1/patients
             errors: [{ in: body, field: email, message: Enter a valid email address. }]
@@ -1486,26 +1613,34 @@ components:
 
   schemas:
     # ---------- shared
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        in: { type: string, enum: [body, params, query] }
+        field: { type: string, examples: [email] }
+        message: { type: string }
     Problem:
       type: object
-      description: RFC 9457 problem details
-      required: [type, title, status, detail, instance, requestId]
+      description: "Every error: `success: false` and `error { code, message, details }`, plus the RFC 9457 fields"
+      required: [success, error, code, type, title, status, detail, instance, requestId]
       properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, pattern: "^[A-Z][A-Z0-9_]*$", examples: [APPOINTMENT_SLOT_UNAVAILABLE] }
+            message: { type: string, examples: [This time is no longer available. Please choose another slot.] }
+            details: { oneOf: [{ type: array, items: { $ref: "#/components/schemas/FieldError" } }, { type: "null" }] }
+        code: { type: string, description: Same as error.code }
         type: { type: string, examples: ["about:blank"] }
         title: { type: string, examples: [Unprocessable Content] }
         status: { type: integer, examples: [422] }
         detail: { type: string }
         instance: { type: string, examples: [/api/v1/patients] }
         requestId: { type: string, description: Search the API logs for this value }
-        errors:
-          type: array
-          items:
-            type: object
-            required: [field, message]
-            properties:
-              in: { type: string, enum: [body, params, query] }
-              field: { type: string, examples: [email] }
-              message: { type: string }
+        errors: { type: array, items: { $ref: "#/components/schemas/FieldError" }, description: Same as error.details (only when there are field errors) }
     Point:
       type: object
       required: [latitude, longitude]
@@ -1582,14 +1717,26 @@ components:
         - type: object
           required: [items]
           properties: { items: { type: array, items: { $ref: "#/components/schemas/User" } } }
+    Pagination:
+      type: object
+      required: [page, pageSize, limit, total, totalPages, hasNextPage, hasPreviousPage]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer }
+        limit: { type: integer, description: Same as pageSize }
+        total: { type: integer }
+        totalPages: { type: integer, description: 0 when nothing matches }
+        hasNextPage: { type: boolean }
+        hasPreviousPage: { type: boolean }
     PageInfo:
       type: object
-      required: [total, page, pageSize, pages]
+      required: [total, page, pageSize, pages, pagination]
       properties:
+        pagination: { $ref: "#/components/schemas/Pagination" }
         total: { type: integer }
         page: { type: integer }
         pageSize: { type: integer }
-        pages: { type: integer }
+        pages: { type: integer, description: "Older field: totalPages, but at least 1" }
 
     # ---------- patients
     Patient:

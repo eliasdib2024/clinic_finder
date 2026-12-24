@@ -98,9 +98,8 @@ export function toDoctorApplicationDto(d) {
   };
 }
 
-export const page = (items, total, { page, pageSize }) => ({
-  items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)),
-});
+// One page of a list, with its pagination metadata (see utils/pagination.js)
+export { paged as page } from './pagination.js';
 
 // A doctor as patients and guests see them (no email, no personal phone, no license number).
 // `position` is where the doctor practises: their listed clinic, or the pin of their own practice.

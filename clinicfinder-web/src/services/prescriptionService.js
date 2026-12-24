@@ -5,8 +5,13 @@ import { RX_RE } from '../lib/format';
 import { todayISO, diffDays } from '../lib/dates';
 import * as careApi from './api/careApi';
 
-export function listMyPrescriptions({ q = '' } = {}) {
-  return careApi.listPrescriptions({ q });
+/**
+ * One page of prescriptions, searched, filtered, sorted and paged by the API.
+ * params: { q, doctorId, patientId, medication, dateFrom, dateTo, sortBy, order, page, pageSize }
+ * → { items, total, pagination, facets: { doctors } }
+ */
+export function listMyPrescriptions(params = {}) {
+  return careApi.listPrescriptions(params);
 }
 
 /**

@@ -1,6 +1,7 @@
 // admin.service.js – the admin dashboard figures, the clinic list and the catalog (specialties, insurances, languages)
 import { notFound, conflict, validationFailed } from '../errors/http-error.js';
 import { prisma } from '../config/prisma.js';
+import { paged, skipTake, like, sameText, orderByOf } from '../utils/pagination.js';
 import * as activity from '../repositories/activity.repository.js';
 import { todayISO, addDays, toDbDate, fromDbDate } from '../utils/time.js';
 
@@ -79,24 +80,43 @@ export const toClinicDto = (c) => ({
   doctors: c._count.doctors, createdAt: c.createdAt,
 });
 
-/** GET /admin/clinics?q= */
-export async function listClinics({ q = '' }) {
-  const s = q.trim();
-  const rows = await prisma.clinic.findMany({
-    where: s ? { OR: [{ name: { contains: s, mode: 'insensitive' } }, { address: { contains: s, mode: 'insensitive' } }, { city: { name: { contains: s, mode: 'insensitive' } } }] } : {},
-    include: CLINIC_INCLUDE, orderBy: { name: 'asc' },
-  });
-  return { items: rows.map(toClinicDto), total: rows.length };
+const CLINIC_SORTS = {
+  name: (o) => ({ name: o }),
+  city: (o) => [{ city: { name: o } }, { name: 'asc' }],
+  createdAt: (o) => ({ createdAt: o }),
+  doctors: (o) => [{ doctors: { _count: o } }, { name: 'asc' }],
+};
+const NO_PIN = { OR: [{ latitude: null }, { longitude: null }] };
+
+/**
+ * GET /admin/clinics – searched (name, address, city), filtered (governorate, city, type, with or without a map pin),
+ * sorted and paged in the database. `withoutLocation` counts every clinic still missing its map pin.
+ */
+export async function listClinics({ q, governorateId, cityId, typeId, hasLocation, sortBy, order, page, pageSize }) {
+  const and = [];
+  if (q) and.push({ OR: [{ name: like(q) }, { address: like(q) }, { city: { name: like(q) } }] });
+  if (cityId) and.push({ cityId });
+  else if (governorateId) and.push({ city: { governorateId } });
+  if (typeId) and.push({ clinicTypeId: typeId });
+  if (hasLocation === false) and.push(NO_PIN);
+  if (hasLocation === true) and.push({ latitude: { not: null }, longitude: { not: null } });
+  const where = { AND: and };
+  const [rows, total, withoutLocation] = await prisma.$transaction([
+    prisma.clinic.findMany({ where, include: CLINIC_INCLUDE, orderBy: orderByOf(CLINIC_SORTS, sortBy, order), ...skipTake({ page, pageSize }) }),
+    prisma.clinic.count({ where }),
+    prisma.clinic.count({ where: NO_PIN }),
+  ]);
+  return paged(rows.map(toClinicDto), total, { page, pageSize }, { withoutLocation });
 }
 
 async function checkClinic(data, id) {
   const errors = [];
   if (!(await prisma.clinicType.findUnique({ where: { id: data.typeId } }))) errors.push({ field: 'typeId', message: 'Choose a clinic type.' });
   if (!(await prisma.city.findUnique({ where: { id: data.cityId } }))) errors.push({ field: 'cityId', message: 'Choose a city.' });
-  if (errors.length) throw validationFailed(errors);
+  if (errors.length) throw validationFailed('CLINIC_VALIDATION_FAILED', errors);
   // Real places can share a name ("Dental Clinic"), but not in the same town
-  const twin = await prisma.clinic.findFirst({ where: { name: { equals: data.name, mode: 'insensitive' }, cityId: data.cityId, ...(id && { id: { not: id } }) } });
-  if (twin) throw conflict('A clinic with this name already exists in this city.', [{ field: 'name', message: 'A clinic with this name already exists in this city.' }]);
+  const twin = await prisma.clinic.findFirst({ where: { name: sameText(data.name), cityId: data.cityId, ...(id && { id: { not: id } }) } });
+  if (twin) throw conflict('CLINIC_DUPLICATE_NAME', 'A clinic with this name already exists in this city.', [{ field: 'name', message: 'A clinic with this name already exists in this city.' }]);
 }
 
 // An admin's clinic: osm_id and imported_at stay empty – they only describe clinics imported from OpenStreetMap
@@ -127,7 +147,7 @@ export async function deleteClinic(id) {
   const c = await prisma.clinic.findUnique({ where: { id }, include: CLINIC_INCLUDE });
   if (!c) throw notFound('Clinic');
   const n = c._count.doctors;
-  if (n) throw conflict(n === 1 ? '1 doctor practises here. Move them to another clinic before deleting.' : `${n} doctors practise here. Move them to another clinic before deleting.`);
+  if (n) throw conflict('CLINIC_HAS_DOCTORS', n === 1 ? '1 doctor practises here. Move them to another clinic before deleting.' : `${n} doctors practise here. Move them to another clinic before deleting.`);
   await prisma.clinic.delete({ where: { id } });
   await activity.logActivity('Clinic “{0}” was deleted', 'clinic', { 0: c.name });
 }
@@ -136,10 +156,10 @@ export async function deleteClinic(id) {
 
 // kind → the Prisma model and how to count where an entry is used
 const CATALOG = {
-  specialties: { model: () => prisma.specialty, label: 'Specialty', usage: { doctors: true } },
-  insurances: { model: () => prisma.insurance, label: 'Insurer', usage: { doctors: true, patients: true } },
-  languages: { model: () => prisma.language, label: 'Language', usage: { doctors: true } },
-  medications: { model: () => prisma.medication, label: 'Medication', usage: { items: true } },
+  specialties: { model: () => prisma.specialty, label: 'Specialty', code: 'SPECIALTY', usage: { doctors: true } },
+  insurances: { model: () => prisma.insurance, label: 'Insurer', code: 'INSURANCE', usage: { doctors: true, patients: true } },
+  languages: { model: () => prisma.language, label: 'Language', code: 'LANGUAGE', usage: { doctors: true } },
+  medications: { model: () => prisma.medication, label: 'Medication', code: 'MEDICATION', usage: { items: true } },
 };
 
 const toItemDto = (kind) => (row) => ({
@@ -151,7 +171,7 @@ const toItemDto = (kind) => (row) => ({
 /** Allergen groups are stored lowercase ("penicillin") so the allergy check matches them */
 const groupOf = (g) => (g ? String(g).trim().toLowerCase() : null);
 
-const kindOf = (kind) => { const k = CATALOG[kind]; if (!k) throw notFound('Catalog'); return k; };
+const kindOf = (kind) => { const k = CATALOG[kind]; if (!k) throw notFound('Catalog', 'CATALOG_UNKNOWN_KIND'); return k; };
 
 /** GET /admin/catalog – the three lists with how often each entry is used */
 export async function getCatalog() {
@@ -168,9 +188,9 @@ const MAX_NAME = { specialties: 100, insurances: 100, languages: 50, medications
 
 async function uniqueName(k, name, id) {
   const kind = Object.keys(CATALOG).find((x) => CATALOG[x] === k);
-  if (name.length > MAX_NAME[kind]) throw validationFailed([{ field: 'name', message: `Keep it under ${MAX_NAME[kind]} characters.` }]);
-  const twin = await k.model().findFirst({ where: { name: { equals: name, mode: 'insensitive' }, ...(id && { id: { not: id } }) } });
-  if (twin) throw conflict('This entry already exists.', [{ field: 'name', message: 'This entry already exists.' }]);
+  if (name.length > MAX_NAME[kind]) throw validationFailed(`${k.code}_NAME_TOO_LONG`, [{ field: 'name', message: `Keep it under ${MAX_NAME[kind]} characters.` }]);
+  const twin = await k.model().findFirst({ where: { name: sameText(name), ...(id && { id: { not: id } }) } });
+  if (twin) throw conflict(`${k.code}_DUPLICATE`, 'This entry already exists.', [{ field: 'name', message: 'This entry already exists.' }]);
 }
 
 export async function addCatalogItem(kind, { name, icon, allergenGroup }) {
@@ -186,7 +206,7 @@ export async function addCatalogItem(kind, { name, icon, allergenGroup }) {
 
 export async function updateCatalogItem(kind, id, { name, icon, allergenGroup }) {
   const k = kindOf(kind);
-  if (!(await k.model().findUnique({ where: { id } }))) throw notFound('Entry');
+  if (!(await k.model().findUnique({ where: { id } }))) throw notFound('Entry', `${k.code}_NOT_FOUND`);
   await uniqueName(k, name, id);
   const row = await k.model().update({
     where: { id },
@@ -200,11 +220,11 @@ export async function updateCatalogItem(kind, id, { name, icon, allergenGroup })
 export async function deleteCatalogItem(kind, id) {
   const k = kindOf(kind);
   const row = await k.model().findUnique({ where: { id }, include: { _count: { select: k.usage } } });
-  if (!row) throw notFound('Entry');
+  if (!row) throw notFound('Entry', `${k.code}_NOT_FOUND`);
   await prisma.$transaction(async (tx) => {
     if (kind === 'specialties') {
       const n = row._count.doctors;
-      if (n) throw conflict(n === 1 ? '1 doctor uses this specialty. Reassign them first.' : `${n} doctors use this specialty. Reassign them first.`);
+      if (n) throw conflict('SPECIALTY_IN_USE', n === 1 ? '1 doctor uses this specialty. Reassign them first.' : `${n} doctors use this specialty. Reassign them first.`);
       await tx.specialty.delete({ where: { id } });
     }
     if (kind === 'insurances') {
@@ -219,7 +239,7 @@ export async function deleteCatalogItem(kind, id) {
     }
     if (kind === 'languages') {
       const others = await tx.language.findMany({ where: { id: { not: id } }, orderBy: { id: 'asc' }, take: 1 });
-      if (!others.length) throw conflict('Keep at least one language.');
+      if (!others.length) throw conflict('LANGUAGE_LAST_REMAINING', 'Keep at least one language.');
       const speakers = await tx.doctorLanguage.findMany({ where: { languageId: id }, select: { doctorId: true } });
       await tx.doctorLanguage.deleteMany({ where: { languageId: id } });
       for (const { doctorId } of speakers) {   // every doctor keeps at least one language

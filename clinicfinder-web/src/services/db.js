@@ -11,11 +11,13 @@ const OLD_KEYS = ['clinicfinder_db_v1'];          // the former demo store: remo
 export const TOKEN_KEY = 'clinicfinder_token';    // this tab's pointer to the signed-in user's copy
 
 export class ApiError extends Error {
-  constructor(message, status = 400, fields = undefined) {
+  /** code: the API's error code (APPOINTMENT_SLOT_UNAVAILABLE…), or null for checks made in the browser */
+  constructor(message, status = 400, fields = undefined, code = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fields = fields;
+    this.code = code;
   }
 }
 

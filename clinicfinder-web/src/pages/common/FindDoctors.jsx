@@ -2,7 +2,7 @@ import { tx } from '../../lib/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, X, RotateCcw, SearchX, ShieldCheck, List, Map as MapIcon, Stethoscope, Building2 } from 'lucide-react';
-import { Button, Field, Input, Select, ChipSelect, Segmented, Switch, Drawer, SkeletonCards, EmptyState, ErrorState, Tabs } from '../../components/ui';
+import { Button, Field, Input, Select, ChipSelect, Segmented, Switch, Drawer, SkeletonCards, EmptyState, ErrorState, Tabs, Pager } from '../../components/ui';
 import { useOrigin, LocationBar, NearbyClinics, MapBox, RADII, mapAsk } from '../../components/shared/Nearby';
 import { formatDistance } from '../../lib/geo';
 import { DoctorCard } from '../../components/shared/DoctorCard';
@@ -165,7 +165,6 @@ export default function FindDoctors({ base = 'patient' }) {
     setParams(keep, { replace: true });
   };
   const profilePath = (id) => (base === 'public' ? `/doctors/${id}` : `/patient/doctors/${id}`);
-  const page = Number(filters.page) || 1;
   const panelProps = { filters, update, canMyInsurance: !!myIns, myInsuranceName: myIns ? catalog.insurerName(myIns) : '', hasOrigin: !!origin };
   const sortOptions = SORTS.filter((o) => !o.needsLocation || origin).map((o) => ({ value: o.id, label: o.label }));
   const mapMarkers = (data?.items ?? []).filter((d) => d.position).map((d) => ({
@@ -220,15 +219,7 @@ export default function FindDoctors({ base = 'patient' }) {
           <div className="doc-grid" style={{ opacity: loading ? 0.55 : 1, transition: 'opacity .2s' }}>
             {data.items.map((d) => <DoctorCard key={d.id} doctor={d} to={profilePath(d.id)} myInsurance={myIns} />)}
           </div>
-          {data.pages > 1 && (
-            <nav className="pager" aria-label={tx('Pagination')}>
-              <button disabled={page <= 1} onClick={() => update({ page: String(page - 1) })} aria-label={tx('Previous page')}>‹</button>
-              {Array.from({ length: data.pages }, (_, i) => i + 1).map((n) => (
-                <button key={n} aria-current={n === page ? 'page' : undefined} onClick={() => { update({ page: n === 1 ? '' : String(n) }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{n}</button>
-              ))}
-              <button disabled={page >= data.pages} onClick={() => update({ page: String(page + 1) })} aria-label={tx('Next page')}>›</button>
-            </nav>
-          )}
+          <Pager pagination={data.pagination} onChange={(n) => update({ page: n === 1 ? '' : String(n) })} />
         </>
       )}
     </>

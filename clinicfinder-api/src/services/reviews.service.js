@@ -41,7 +41,7 @@ const summary = (groups, score) => {
 
 async function patientOf(user) {
   const patient = await prisma.patient.findUnique({ where: { userId: user.id }, select: { id: true } });
-  if (!patient) throw forbidden();
+  if (!patient) throw forbidden('PATIENT_PROFILE_MISSING', 'Your patient profile could not be found. Please sign in again.');
   return patient;
 }
 
@@ -84,7 +84,7 @@ export async function save(user, doctorId, body) {
   const doctor = await prisma.doctor.findUnique({ where: { id: doctorId }, include: { user: { select: { id: true, fullName: true } } } });
   if (!doctor) throw notFound(`Doctor ${doctorId}`);
   if (!(await repo.hasCompletedVisit(patient.id, doctorId))) {
-    throw conflict('You can rate a doctor after a completed visit with them.');
+    throw conflict('REVIEW_NO_COMPLETED_VISIT', 'You can rate a doctor after a completed visit with them.');
   }
   const { review, created, score } = await repo.upsert(patient.id, doctorId, body);
   if (created) {
@@ -114,7 +114,7 @@ export async function removeMine(user, doctorId) {
 /** GET /reviews/received – the signed-in doctor's reviews (hidden ones included, marked) */
 export async function received(user, { page: p, pageSize }) {
   const doctor = await prisma.doctor.findUnique({ where: { userId: user.id }, select: { id: true, rating: true, reviewsCount: true } });
-  if (!doctor) throw forbidden();
+  if (!doctor) throw forbidden('DOCTOR_PROFILE_MISSING', 'Your doctor profile could not be found. Please sign in again.');
   const { items, total, groups } = await repo.forDoctor(doctor.id, { page: p, pageSize, includeHidden: true });
   return {
     summary: summary(groups, { rating: Number(doctor.rating), reviewsCount: doctor.reviewsCount }),
@@ -134,7 +134,7 @@ export async function list(filters, paging) {
 export async function setVisibility(adminId, id, { hidden, reason }) {
   const current = await repo.findById(id);
   if (!current) throw notFound('Review');
-  if (current.hidden === hidden) throw conflict(hidden ? 'This review is already hidden.' : 'This review is already visible.');
+  if (current.hidden === hidden) throw conflict(hidden ? 'REVIEW_ALREADY_HIDDEN' : 'REVIEW_ALREADY_VISIBLE', hidden ? 'This review is already hidden.' : 'This review is already visible.');
   const { review, score } = await repo.setHidden(id, hidden, reason ?? null);
   await activity.logActivity(hidden ? 'A review of {0} was hidden' : 'A review of {0} was shown again', 'user', { 0: review.doctor.user.fullName });
   if (hidden) {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, pagination } from './common.schemas.js';
+import { id, pagination, search, sortBy, order } from './common.schemas.js';
 
 // PUT /reviews/doctors/:doctorId – write or change my review of a doctor
 export const reviewBody = z.object({
@@ -20,8 +20,11 @@ export const publicReviewsQuery = z.object({
 // GET /reviews/received (doctor) and GET /reviews (admin)
 export const receivedQuery = z.object({ ...pagination }).strict();
 export const adminReviewsQuery = z.object({
-  hidden: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-  q: z.string().trim().max(100).optional(),
+  hidden: z.enum(['true', 'false'], { error: 'Use true or false.' }).transform((v) => v === 'true').optional(),
+  q: search,
+  rating: z.coerce.number({ error: 'Choose a rating from 1 to 5.' }).int('Choose a rating from 1 to 5.').min(1, 'Choose a rating from 1 to 5.').max(5, 'Choose a rating from 1 to 5.').optional(),
+  sortBy: sortBy(['createdAt', 'rating']).default('createdAt'),
+  order: order.default('desc'),
   ...pagination,
 }).strict();
 

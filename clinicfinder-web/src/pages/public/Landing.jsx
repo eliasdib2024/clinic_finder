@@ -10,7 +10,6 @@ import { Button, PulseLine, AnimatedNumber, SkeletonCards } from '../../componen
 import { DoctorCard } from '../../components/shared/DoctorCard';
 import { SpecialtyIcon } from '../../components/shared/SpecialtyIcon';
 import { getFeaturedDoctors, searchDoctors } from '../../services/doctorService';
-import { todayISO, diffDays } from '../../lib/dates';
 
 function HeroSearch() {
   const { governorates: GOVERNORATES } = useCatalog();   // governorates and cities from the database (Admin → Places)
@@ -62,13 +61,13 @@ export default function Landing() {
 
   useEffect(() => {
     getFeaturedDoctors(6).then(setFeatured).catch(() => setFeatured([]));
-    searchDoctors({ pageSize: 500 }).then(({ items, total }) => {
-      const bySpec = {};
-      items.forEach((d) => { bySpec[d.specialtyId] = (bySpec[d.specialtyId] || 0) + 1; });
-      const today = items.filter((d) => d.nextAvailable && diffDays(d.nextAvailable.date, todayISO()) < 7).length;
-      const rated = items.filter((d) => d.reviewsCount > 0);   // doctors without reviews don't pull the average down
-      setCounts({ doctors: total, bySpec, rating: rated.reduce((s, d) => s + d.rating, 0) / (rated.length || 1), today });
-    }).catch(() => {});
+    // Counted by the API: the number of doctors, per specialty, their average rating (doctors without reviews
+    // don't pull it down) and how many have a free slot within 7 days – no doctor list is downloaded for it
+    Promise.all([searchDoctors({ pageSize: 1, facets: true }), searchDoctors({ pageSize: 1, availability: 'week' })])
+      .then(([all, week]) => {
+        const bySpec = Object.fromEntries(all.facets.specialties.filter((s) => s.id).map((s) => [s.id, s.count]));
+        setCounts({ doctors: all.total, bySpec, rating: all.facets.averageRating ?? 0, today: week.total });
+      }).catch(() => {});
   }, []);
 
   return (

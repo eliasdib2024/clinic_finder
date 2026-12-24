@@ -6,7 +6,7 @@ import { authorize } from '../middleware/authorize.js';
 import { signupLimiter } from '../middleware/rate-limit.js';
 import { scheduleBody } from '../validation/schedule.schemas.js';
 import { idParams } from '../validation/common.schemas.js';
-import { registerDoctorBody, listDoctorsQuery, verificationBody, updateMyProfileBody, resubmitBody } from '../validation/doctors.schemas.js';
+import { registerDoctorBody, listDoctorsQuery, myPatientsQuery, verificationBody, updateMyProfileBody, resubmitBody } from '../validation/doctors.schemas.js';
 
 export const doctorsRouter = Router();
 const adminOnly = [authenticate, authorize('admin')];
@@ -16,7 +16,7 @@ doctorsRouter.post('/', signupLimiter, validate({ body: registerDoctorBody }), d
 // The signed-in doctor's own profile ( /me routes must come before /:id )
 doctorsRouter.get('/me', doctorOnly, doctors.getMe);
 doctorsRouter.get('/me/schedule', doctorOnly, doctors.getMySchedule);                                                 // R – the week
-doctorsRouter.get('/me/patients', doctorOnly, doctors.myPatients);                                                     // R – everyone who booked with me
+doctorsRouter.get('/me/patients', doctorOnly, validate({ query: myPatientsQuery }), doctors.myPatients);                                                    // R – everyone who booked with me
 doctorsRouter.get('/me/patients/:id', doctorOnly, validate({ params: idParams }), doctors.myPatient);                  // R – one patient's record
 doctorsRouter.put('/me/schedule', doctorOnly, validate({ body: scheduleBody }), doctors.saveMySchedule);              // U – replace the week
 doctorsRouter.patch('/me', doctorOnly, validate({ body: updateMyProfileBody }), doctors.updateMe);                     // U – practice profile

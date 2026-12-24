@@ -1,9 +1,9 @@
 import { noteText } from '../../components/shared/AppointmentBits';
 import { tx } from '../../lib/i18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, Search, FilePlus2, FileText, Droplet, ShieldCheck, Phone, Mail, AlertTriangle } from 'lucide-react';
-import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Input, Select, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
+import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Input, Pager, Select, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { getMyPatients, getPatientRecord } from '../../services/doctorService';
 import { formatDate, formatTime, relativeDay } from '../../lib/dates';
@@ -67,15 +67,13 @@ export default function DoctorPatients() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(null);
-  const dq = useDebounce(q, 200);
-  const { data, loading, error, reload } = useAsync(() => getMyPatients(), []);
-  const items = useMemo(() => (data || []).filter((p) => {
-    const s = dq.toLowerCase();
-    if (s && ![p.name, p.email, p.phone, p.insurance].some((x) => x?.toLowerCase().includes(s))) return false;
-    if (filter === 'upcoming' && !p.nextVisit) return false;
-    if (filter === 'allergies' && !p.allergies.length) return false;
-    return true;
-  }), [data, dq, filter]);
+  const [page, setPage] = useState(1);
+  const dq = useDebounce(q, 300);
+  // Search (name, phone, email, insurer), the filter and the page are applied by the API – latest visit first
+  const { data, loading, error, reload } = useAsync(() => getMyPatients({ q: dq, filter: filter || undefined, page, pageSize: 20 }), [dq, filter, page]);
+  useEffect(() => { setPage(1); }, [dq, filter]);
+  const items = data?.items ?? [];
+  const narrowed = !!(dq || filter);
 
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
@@ -86,9 +84,9 @@ export default function DoctorPatients() {
         <div className="grow" style={{ minWidth: 220, maxWidth: 420 }}><Input icon={Search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search by name, phone, email or insurance')} aria-label={tx('Search patients')} /></div>
         <Select aria-label={tx('Filter')} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={tx('All patients')} options={[{ value: 'upcoming', label: 'With an upcoming visit' }, { value: 'allergies', label: 'With allergies' }]} style={{ width: 230 }} />
       </div>
-      <section className="panel panel-flush">
-        {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
-          <EmptyState icon={Users} title={data?.length ? tx('No patients match') : tx('No patients yet')}>{data?.length ? tx('Try a different search.') : tx('Patients appear here after their first booking.')}</EmptyState>
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
+        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
+          <EmptyState icon={Users} title={narrowed ? tx('No patients match') : tx('No patients yet')}>{narrowed ? tx('Try a different search.') : tx('Patients appear here after their first booking.')}</EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table responsive">
@@ -109,6 +107,7 @@ export default function DoctorPatients() {
           </div>
         )}
       </section>
+      <Pager pagination={data?.pagination} onChange={setPage} />
       <RecordDrawer patientId={open} onClose={() => setOpen(null)} />
     </div>
   );

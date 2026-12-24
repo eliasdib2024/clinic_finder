@@ -14,10 +14,10 @@ export async function login({ email, password, remember }) {
 
   // Same message (and same time) whether the email or the password is wrong
   const ok = user ? await verifyPassword(password, user.passwordHash) : await fakeVerify(password);
-  if (!ok) throw unauthorized(WRONG);
+  if (!ok) throw unauthorized('LOGIN_INVALID_CREDENTIALS', WRONG);
 
-  if (user.status === 'suspended') throw new HttpError(403, `This account is suspended. Please contact ${config.supportEmail}.`);
-  if (user.status === 'deactivated') throw new HttpError(403, `This account was deactivated. Contact ${config.supportEmail} to restore it.`);
+  if (user.status === 'suspended') throw new HttpError(403, 'LOGIN_ACCOUNT_SUSPENDED', `This account is suspended. Please contact ${config.supportEmail}.`);
+  if (user.status === 'deactivated') throw new HttpError(403, 'LOGIN_ACCOUNT_DEACTIVATED', `This account was deactivated. Contact ${config.supportEmail} to restore it.`);
 
   await profileReminder.sync(user.id, { create: true });   // "Complete your profile" if something is still missing
   return { token: signAccessToken(user, { remember }), user: toUserDto(user) };

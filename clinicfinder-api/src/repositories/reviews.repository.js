@@ -1,5 +1,6 @@
 // reviews.repository.js – patients' ratings of doctors
 import { prisma } from '../config/prisma.js';
+import { like, skipTake, orderByOf } from '../utils/pagination.js';
 import { REVIEW_NOTIFICATION, shortName } from '../utils/review-author.js';
 
 export const REVIEW_INCLUDE = {
@@ -113,17 +114,20 @@ export async function forDoctor(doctorId, { page, pageSize, includeHidden = fals
 export const byPatient = (patientId) =>
   prisma.review.findMany({ where: { patientId }, include: REVIEW_INCLUDE, orderBy: { updatedAt: 'desc' } });
 
-export async function list({ hidden, q }, { page, pageSize }) {
+const REVIEW_SORTS = { createdAt: (o) => ({ createdAt: o }), rating: (o) => [{ rating: o }, { createdAt: 'desc' }] };
+
+export async function list({ hidden, q, rating, sortBy = 'createdAt', order = 'desc' }, { page, pageSize }) {
   const where = {
     ...(hidden !== undefined && { hidden }),
+    ...(rating && { rating }),
     ...(q && { OR: [
-      { comment: { contains: q, mode: 'insensitive' } },
-      { doctor: { user: { fullName: { contains: q, mode: 'insensitive' } } } },
-      { patient: { user: { fullName: { contains: q, mode: 'insensitive' } } } },
+      { comment: like(q) },
+      { doctor: { user: { fullName: like(q) } } },
+      { patient: { user: { fullName: like(q) } } },
     ] }),
   };
   const [items, total] = await prisma.$transaction([
-    prisma.review.findMany({ where, include: REVIEW_INCLUDE, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
+    prisma.review.findMany({ where, include: REVIEW_INCLUDE, orderBy: orderByOf(REVIEW_SORTS, sortBy, order, { id: 'desc' }), ...skipTake({ page, pageSize }) }),
     prisma.review.count({ where }),
   ]);
   return { items, total };

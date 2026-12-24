@@ -2,7 +2,7 @@ import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { ShieldCheck, Check, X, Eye, BadgeCheck, MapPin, Mail, Phone, Clock, History } from 'lucide-react';
-import { Avatar, Badge, Button, ConfirmDialog, Drawer, EmptyState, ErrorState, SkeletonRows, Tabs, VerificationBadge } from '../../components/ui';
+import { Avatar, Badge, Button, ConfirmDialog, Drawer, EmptyState, ErrorState, Pager, SkeletonRows, Tabs, VerificationBadge } from '../../components/ui';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { listDoctorsByVerification, setVerification } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
@@ -13,13 +13,16 @@ import { currency } from '../../lib/format';
 export default function AdminVerifications() {
   useDocumentTitle(tx('Doctor verification'));
   const toast = useToast();
-  const [tab, setTab] = useState('pending');
-  const { data, loading, error, reload } = useAsync(() => listDoctorsByVerification('all'), []);
+  const [tab, setTabState] = useState('pending');
+  const [page, setPage] = useState(1);
+  const setTab = (t) => { setTabState(t); setPage(1); };
+  // One page of one status from the API (oldest submission first); the tab counts come with it
+  const { data, loading, error, reload } = useAsync(() => listDoctorsByVerification(tab, { page, pageSize: 20 }), [tab, page]);
   const [review, setReview] = useState(null);
   const [action, setAction] = useState(null);
 
-  const list = (data || []).filter((d) => tab === 'all' || d.verification.status === tab);
-  const count = (s) => (data || []).filter((d) => s === 'all' || d.verification.status === s).length;
+  const list = data?.items ?? [];
+  const count = (s) => data?.counts?.[s];
 
   const decide = async (status, reason) => {
     const d = action.doctor;
@@ -42,8 +45,8 @@ export default function AdminVerifications() {
         { id: 'approved', label: 'Approved', count: data ? count('approved') : undefined },
         { id: 'all', label: 'All', count: data ? count('all') : undefined },
       ]} />
-      <section className="panel panel-flush">
-        {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div style={{ padding: 20 }}><SkeletonRows rows={4} /></div> : list.length === 0 ? (
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
+        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={4} /></div> : list.length === 0 ? (
           <EmptyState icon={ShieldCheck} title={tab === 'pending' ? tx('No applications waiting') : tx('Nothing here')}>{tab === 'pending' ? tx('New doctor sign-ups and re-submissions will appear here.') : tx('No doctors with this status.')}</EmptyState>
         ) : list.map((d) => (
           <article key={d.id} className="appt-card" style={{ gridTemplateColumns: '56px minmax(0, 1fr) auto' }}>
@@ -67,6 +70,7 @@ export default function AdminVerifications() {
           </article>
         ))}
       </section>
+      <Pager pagination={data?.pagination} onChange={setPage} />
 
       <Drawer open={!!review} onClose={() => setReview(null)} title={tx('Application details')}
         footer={review?.verification.status === 'pending' && <><Button variant="danger-soft" icon={X} onClick={() => setAction({ kind: 'reject', doctor: review })}>{tx('Reject')}</Button><Button icon={Check} onClick={() => setAction({ kind: 'approve', doctor: review })}>{tx('Approve')}</Button></>}>

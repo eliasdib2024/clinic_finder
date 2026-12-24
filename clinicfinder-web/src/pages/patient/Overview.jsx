@@ -26,20 +26,28 @@ export default function PatientOverview() {
   const { insurerName } = useCatalog();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
-  const upcoming = useAsync(() => listMyAppointments({ scope: 'upcoming' }), []);
-  const all = useAsync(() => listMyAppointments({ scope: 'all' }), []);
-  const rx = useAsync(() => listMyPrescriptions(), []);
+  // Only what the page shows is fetched: the next 5 visits, recent prescriptions and the API's counts
+  const upcoming = useAsync(() => listMyAppointments({ scope: 'upcoming', pageSize: 5 }), []);
+  const months = useMemo(() => Array.from({ length: 6 }, (_, i) => {
+    const d = parseISODate(todayISO()); d.setDate(1); d.setMonth(d.getMonth() - (5 - i));
+    const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    return { from, to: `${from.slice(0, 8)}${String(end.getDate()).padStart(2, '0')}`, label: d.toLocaleDateString(getLocale(), { month: 'short' }) };
+  }), []);
+  // completed visits per month (totals only), plus one request whose counts give the doctors seen
+  const all = useAsync(() => Promise.all([
+    listMyAppointments({ status: 'completed', pageSize: 1 }),
+    ...months.map((m) => listMyAppointments({ status: 'completed', dateFrom: m.from, dateTo: m.to, pageSize: 1 })),
+  ]), [months]);
+  const rx = useAsync(() => listMyPrescriptions({ dateFrom: addDays(todayISO(), -90), sortBy: 'date', order: 'desc', pageSize: 3 }), []);
   const recos = useAsync(() => searchDoctors({ myInsurance: !!user.patient?.insuranceId, sort: 'recommended', pageSize: 3 }), []);
 
-  const next = upcoming.data?.[0];
+  const coming = upcoming.data?.items ?? [];
+  const next = coming[0];
   const firstName = user.name.split(' ')[0];
-  const doctorsSeen = useMemo(() => new Set((all.data || []).filter((a) => a.status === 'completed').map((a) => a.doctorId)).size, [all.data]);
-  const chart = useMemo(() => {
-    const months = Array.from({ length: 6 }, (_, i) => { const d = parseISODate(todayISO()); d.setDate(1); d.setMonth(d.getMonth() - (5 - i)); return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString(getLocale(), { month: 'short' }), visits: 0 }; });
-    (all.data || []).filter((a) => a.status === 'completed').forEach((a) => { const m = months.find((x) => a.date.startsWith(x.key)); if (m) m.visits += 1; });
-    return months;
-  }, [all.data]);
-  const activeRx = (rx.data || []).filter((p) => p.date >= addDays(todayISO(), -90));
+  const doctorsSeen = all.data?.[0].counts.doctorsSeen ?? 0;
+  const chart = months.map((m, i) => ({ key: m.from.slice(0, 7), label: m.label, visits: all.data?.[i + 1].total ?? 0 }));
+  const activeRx = rx.data?.items ?? [];
 
   return (
     <div className="stack" style={{ '--gap': '24px' }}>
@@ -90,7 +98,7 @@ export default function PatientOverview() {
           <section className="panel" aria-labelledby="up-h">
             <div className="panel-head"><h2 id="up-h">{tx('Upcoming')}</h2><Link to="/patient/appointments" className="small strong">{tx('View all')}</Link></div>
             <div className="panel-body">
-              {upcoming.loading ? <SkeletonRows rows={3} /> : (upcoming.data || []).length <= 1 ? <p className="muted small">{next ? tx('Nothing else scheduled.') : tx('Nothing scheduled.')}</p> : upcoming.data.slice(1, 5).map((a) => (
+              {upcoming.loading ? <SkeletonRows rows={3} /> : coming.length <= 1 ? <p className="muted small">{next ? tx('Nothing else scheduled.') : tx('Nothing scheduled.')}</p> : coming.slice(1, 5).map((a) => (
                 <div key={a.id} className="list-row">
                   <Avatar name={a.doctor.name} size={40} />
                   <div className="grow"><div className="strong">{a.doctor.name}</div><div className="small muted">{tx(a.doctor.specialty)} · {tx('{0}, {1}', { 0: relativeDay(a.date), 1: formatTime(a.time) })}</div></div>
@@ -113,7 +121,7 @@ export default function PatientOverview() {
 
         <div className="stack" style={{ '--gap': '20px' }}>
           <div className="grid grid-2" style={{ '--gap': '12px' }}>
-            <div className="panel kpi"><span className="kpi-ic tone-teal"><CalendarDays aria-hidden /></span><div><div className="kpi-value"><AnimatedNumber value={upcoming.data?.length || 0} /></div><div className="kpi-label">{tx('Upcoming')}</div></div></div>
+            <div className="panel kpi"><span className="kpi-ic tone-teal"><CalendarDays aria-hidden /></span><div><div className="kpi-value"><AnimatedNumber value={upcoming.data?.total || 0} /></div><div className="kpi-label">{tx('Upcoming')}</div></div></div>
             <div className="panel kpi"><span className="kpi-ic tone-blue"><Stethoscope aria-hidden /></span><div><div className="kpi-value"><AnimatedNumber value={doctorsSeen} /></div><div className="kpi-label">{tx('Doctors seen')}</div></div></div>
           </div>
 

@@ -12,9 +12,14 @@ import * as careApi from './api/careApi';
 /** The database id of a doctor shown in the app ('d_api_12' or a copy that carries apiId) */
 const apiDoctorIdOf = (doctorId) => careApi.doctorApiId(doctorId, getDb().doctors.find((d) => d.id === doctorId)?.apiId);
 
-/** List the caller's appointments. scope: 'upcoming' | 'past' | 'cancelled' | 'all' */
-export function listMyAppointments({ scope = 'all', status, date } = {}) {
-  return careApi.listAppointments({ scope, status, date });
+/**
+ * One page of the caller's appointments, searched, filtered, sorted and paged by the API.
+ * params: { scope: 'upcoming'|'past'|'cancelled'|'all', status (one or a list), date, dateFrom, dateTo, type,
+ *           doctorId, patientId, q, sortBy, order, page, pageSize }
+ * → { items, total, pagination, counts: { all, byStatus, byScope } }
+ */
+export function listMyAppointments({ scope = 'all', ...params } = {}) {
+  return careApi.listAppointments({ scope, ...params });
 }
 
 export function getAppointment(id) {

@@ -1,7 +1,9 @@
 // Fetch wrapper for the real REST backend (clinicfinder-api).
 // • Sends the sign-in token as "Authorization: Bearer <token>".
-// • Turns the API's error format (RFC 9457 problem details) into an ApiError the forms already understand:
-//     { detail, errors: [{ field, message }] }  →  ApiError(message, status, { field: message })
+// • Turns the API's error format into an ApiError the forms already understand:
+//     { success: false, error: { code, message, details: [{ field, message }] } }
+//       →  ApiError(message, status, { field: message }, code)
+//   (older answers in RFC 9457 form – { detail, errors } – are read the same way)
 import { ApiError } from './db';
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -41,17 +43,35 @@ async function call(method, path, body, { signal, fieldMap = {} } = {}) {
   try {
     res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch {
-    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
+    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0, undefined, 'NETWORK_UNREACHABLE');
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    const fields = Array.isArray(data?.errors) && data.errors.length
-      ? Object.fromEntries(data.errors.map((e) => [fieldMap[e.field] ?? e.field, e.message]))
+    const details = data?.error?.details ?? data?.errors;
+    const fields = Array.isArray(details) && details.length
+      ? Object.fromEntries(details.map((e) => [fieldMap[e.field] ?? e.field, e.message]))
       : undefined;
-    throw new ApiError(data?.detail || data?.message || res.statusText || 'Request failed', res.status, fields);
+    const message = data?.error?.message || data?.detail || data?.message || res.statusText || 'Request failed';
+    throw new ApiError(message, res.status, fields, data?.error?.code ?? data?.code ?? null);
   }
   return data;
 }
+
+/** { page: 2, q: '', status: ['pending', 'confirmed'] } → "page=2&status=pending,confirmed" (empty values left out) */
+export const queryString = (params = {}) => new URLSearchParams(
+  Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v)]),
+).toString();
+
+/** A list page from the API in the app's shape: items mapped, the server's pagination and extras kept */
+export const pageFrom = (res, map = (x) => x) => ({
+  items: res.items.map(map),
+  total: res.total,
+  pagination: res.pagination,
+  ...(res.counts && { counts: res.counts }),
+  ...(res.facets && { facets: res.facets }),
+});
 
 export const http = {
   get: (p, o) => call('GET', p, undefined, o),

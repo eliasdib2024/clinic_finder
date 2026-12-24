@@ -1,4 +1,5 @@
 import { validationFailed } from '../errors/http-error.js';
+import { resourceOf } from '../errors/resources.js';
 
 // Zod's own wording ("Invalid input: expected boolean, received string", "Unrecognized key: …") is replaced by a
 // short fixed sentence, so EVERY message the API sends has a French and Arabic translation on the website
@@ -17,23 +18,34 @@ function plainMessage(issue) {
 }
 const fieldOf = (issue) => issue.code === 'unrecognized_keys' ? issue.keys.join(', ') : issue.path.join('.') || '(root)';
 
+// What went wrong, by request part: the code starts with the resource (APPOINTMENT_INVALID_QUERY,
+// CLINIC_VALIDATION_FAILED…) and each field error is listed in details.
+const PART = {
+  body: ['VALIDATION_FAILED', 'Please fix the highlighted fields.'],
+  query: ['INVALID_QUERY', 'Some search, filter, sorting or page values are not valid.'],
+  params: ['INVALID_PATH_PARAMETER', 'The address of this request contains an invalid value.'],
+};
+
 // validate({ body, params, query }) – each value is a zod schema. Parsed values replace the originals
 // (numbers become numbers, strings are trimmed, unknown fields are rejected). All problems are reported at once.
 export function validate(schemas) {
   return (req, res, next) => {
     const errors = [];
+    let failed = null;   // the first part that failed: params, then query, then body (the order of the schemas)
     for (const [part, schema] of Object.entries(schemas)) {
       const result = schema.safeParse(req[part] ?? {});
       if (result.success) {
         if (part === 'query') req.validatedQuery = result.data;   // req.query is read-only in Express 5
         else req[part] = result.data;
       } else {
+        failed ??= part;
         for (const issue of result.error.issues) {
           errors.push({ in: part, field: fieldOf(issue), message: plainMessage(issue) });
         }
       }
     }
-    if (errors.length) return next(validationFailed(errors));
-    next();
+    if (!errors.length) return next();
+    const [suffix, message] = PART[failed];
+    next(validationFailed(`${resourceOf(req).prefix}_${suffix}`, errors, message));
   };
 }

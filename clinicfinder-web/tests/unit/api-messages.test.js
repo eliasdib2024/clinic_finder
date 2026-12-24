@@ -33,7 +33,7 @@ function apiMessages() {
       }
     }
     // notFound('Thing') → "Thing not found"
-    for (const m of readFileSync(f, 'utf8').matchAll(/notFound\('([^']+)'\)/g)) found.add(`${m[1]} not found`);
+    for (const m of readFileSync(f, 'utf8').matchAll(/notFound\('([^']+)'(?:,[^)]*)?\)/g)) found.add(`${m[1]} not found`);
   }
   return [...found];
 }
@@ -43,7 +43,7 @@ const SAMPLES = [
   ['${config.supportEmail}', SUPPORT_EMAIL], ['${MAX_NAME[kind]}', '150'], ['${max}', '50'], ['${waitSeconds}', '42'],
   ['${from}', 'completed'], ['${status}', 'approved'], ['${when(date, fromDbTime(clash.time))}', '@@when:2027-01-05T10:00@@'],
   ["${names}${inUse.length > 5 ? '…' : ''}", 'Hamra, Verdun'], ['${list}', 'Penicillin'], ["${c.found.join(', ')}", 'Penicillin'],
-  ['${label}', 'languages'], ['${label.slice(0, -1)}', 'language'], ['${field}', 'Medication'],
+  ['${label}', 'languages'], ['${label.slice(0, -1)}', 'language'], ['${field}', 'Medication'], ['${MAX_PAGE}', '10000'],
 ];
 const asSent = (m) => SAMPLES.reduce((s, [a, b]) => s.replace(a, b), m);
 

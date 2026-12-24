@@ -65,7 +65,7 @@ export async function requestReset(email) {
 // ───────────────────────────── step 2
 export async function verifyCode(email, code) {
   const user = await usersRepository.findForPasswordResetByEmail(email);
-  const invalid = () => validationFailed([{ field: 'code', message: INVALID_CODE }]);
+  const invalid = () => validationFailed('PASSWORD_RESET_CODE_INVALID', [{ field: 'code', message: INVALID_CODE }]);
 
   if (!user || user.status !== 'active' || !user.resetCode) throw invalid();
   if (user.resetCodeExpiry < new Date() || user.resetCodeAttempts >= rules.maxAttempts) throw invalid();
@@ -87,23 +87,23 @@ export async function resetPassword(resetToken, newPassword) {
   try {
     payload = verifyResetToken(resetToken);
   } catch {
-    throw new HttpError(400, SESSION_EXPIRED);
+    throw new HttpError(400, 'PASSWORD_RESET_SESSION_EXPIRED', SESSION_EXPIRED);
   }
-  if (payload.purpose !== 'password-reset') throw new HttpError(400, SESSION_EXPIRED);
+  if (payload.purpose !== 'password-reset') throw new HttpError(400, 'PASSWORD_RESET_SESSION_INVALID', SESSION_EXPIRED);
 
   const user = await usersRepository.findForPasswordResetById(Number(payload.sub));
   const stillValid = user && user.status === 'active' && user.resetCode && user.resetCodeVerified
     && fingerprint(user.resetCode) === payload.rcv;
-  if (!stillValid) throw new HttpError(400, SESSION_EXPIRED);
+  if (!stillValid) throw new HttpError(400, 'PASSWORD_RESET_SESSION_EXPIRED', SESSION_EXPIRED);
 
   if (await verifyPassword(newPassword, user.passwordHash)) {
-    throw validationFailed([{ field: 'password', message: 'Choose a password different from your current one.' }]);
+    throw validationFailed('PASSWORD_RESET_SAME_PASSWORD', [{ field: 'password', message: 'Choose a password different from your current one.' }]);
   }
 
   const done = await usersRepository.completePasswordReset(
     user.id, user.resetCode, await hashPassword(newPassword), user.emailVerified ? null : new Date(),
   );
-  if (!done) throw new HttpError(400, SESSION_EXPIRED);   // used a moment ago by another request
+  if (!done) throw new HttpError(400, 'PASSWORD_RESET_SESSION_USED', SESSION_EXPIRED);   // used a moment ago by another request
 
   await Promise.all([
     activity.logActivity('{0} reset their password', 'user', { 0: user.fullName }),

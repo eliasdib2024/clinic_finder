@@ -1,6 +1,7 @@
 // nearby.repository.js – clinics and doctors inside a latitude/longitude box.
 // The service then computes the exact distance and keeps only those inside the radius.
 import { prisma } from '../config/prisma.js';
+import { like } from '../utils/pagination.js';
 import { VISIBLE_DOCTOR, PUBLIC_DOCTOR_INCLUDE } from './includes.js';
 
 const inBox = (box) => ({ latitude: { gte: box.minLat, lte: box.maxLat }, longitude: { gte: box.minLng, lte: box.maxLng } });
@@ -12,7 +13,7 @@ export function clinicsInBox(box, { clinicTypeDesc, clinicTypeId, q } = {}) {
       OR: [inBox(box), { latitude: null, city: inBox(box) }],
       ...(clinicTypeDesc && { clinicType: { desc: clinicTypeDesc } }),
       ...(clinicTypeId && { clinicTypeId }),
-      ...(q && { name: { contains: q, mode: 'insensitive' } }),
+      ...(q && { name: like(q) }),
     },
     include: {
       clinicType: true,

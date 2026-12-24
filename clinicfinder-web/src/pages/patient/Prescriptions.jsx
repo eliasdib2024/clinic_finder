@@ -1,8 +1,8 @@
 import { tx } from '../../lib/i18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, Search, Pill, ArrowRight } from 'lucide-react';
-import { Avatar, EmptyState, ErrorState, Input, Select, SkeletonRows, Badge } from '../../components/ui';
+import { Avatar, EmptyState, ErrorState, Input, Select, SkeletonRows, Badge, Pager } from '../../components/ui';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listMyPrescriptions } from '../../services/prescriptionService';
 import { formatDate, todayISO, addDays } from '../../lib/dates';
@@ -12,10 +12,15 @@ export default function PatientPrescriptions() {
   const [q, setQ] = useState('');
   const [period, setPeriod] = useState('');
   const [doctor, setDoctor] = useState('');
-  const dq = useDebounce(q, 250);
-  const { data, loading, error, reload } = useAsync(() => listMyPrescriptions({ q: dq }), [dq]);
-  const doctors = useMemo(() => [...new Map((data || []).map((p) => [p.doctorId, p.doctor.name])).entries()].map(([id, name]) => ({ id, name })), [data]);
-  const items = (data || []).filter((p) => (!doctor || p.doctorId === doctor) && (!period || p.date >= addDays(todayISO(), -Number(period))));
+  const [page, setPage] = useState(1);
+  const dq = useDebounce(q, 300);
+  // Search, the doctor, the period and the page are applied by the API; it also lists the doctors to choose from
+  const { data, loading, error, reload } = useAsync(() => listMyPrescriptions({
+    q: dq, doctorId: doctor || undefined, dateFrom: period ? addDays(todayISO(), -Number(period)) : undefined, page, pageSize: 20,
+  }), [dq, doctor, period, page]);
+  useEffect(() => { setPage(1); }, [dq, doctor, period]);
+  const doctors = data?.facets?.doctors ?? [];
+  const items = data?.items ?? [];
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
       <div className="page-head" style={{ marginBottom: 0 }}><div><h1>{tx('My prescriptions')}</h1><p>{tx(
@@ -26,7 +31,7 @@ export default function PatientPrescriptions() {
         <Select aria-label={tx('Doctor')} value={doctor} onChange={(e) => setDoctor(e.target.value)} placeholder={tx('All doctors')} options={doctors} style={{ width: 220 }} />
         <Select aria-label={tx('Period')} value={period} onChange={(e) => setPeriod(e.target.value)} placeholder={tx('Any time')} options={[{ value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 3 months' }, { value: '365', label: 'Last 12 months' }]} style={{ width: 170 }} />
       </div>
-      <section className="panel panel-flush">
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
         {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows /></div> : items.length === 0 ? (
           <EmptyState icon={FileText} title={q || doctor || period ? tx('No prescriptions match') : tx('No prescriptions yet')}>{q || doctor || period ? tx('Try a different search or clear the filters.') : tx(
             'After a visit, your doctor can issue a digital prescription. It will appear here.'
@@ -57,6 +62,7 @@ export default function PatientPrescriptions() {
           </div>
         )}
       </section>
+      <Pager pagination={data?.pagination} onChange={setPage} />
     </div>
   );
 }

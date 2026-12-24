@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate } from './common.schemas.js';
+import { id, isoDate, search, sortBy, order, paginationOf, withPageSize, dateRangeOk, dateRangeIssue } from './common.schemas.js';
 import { todayISO } from '../utils/time.js';
 
 // A follow-up is after today and within a year (the same rule as the website's form)
@@ -30,7 +30,21 @@ export const createPrescriptionBody = z.object({
   acknowledgeAllergies: z.boolean().optional().default(false),
 }).strict();
 
-export const listPrescriptionsQuery = z.object({ q: z.string().trim().max(100).optional().default('') }).strict();
+// GET /prescriptions – searched, filtered, sorted and paged by the database
+//   q          code, diagnosis, medication, doctor or patient name (any part, any case)
+//   doctorId   the prescribing doctor (doctor id) · patientId: the patient (user id) · medication: a medicine's name
+//   dateFrom / dateTo   issue date range (YYYY-MM-DD)
+export const listPrescriptionsQuery = z.object({
+  q: search,
+  doctorId: id.optional(),
+  patientId: id.optional(),
+  medication: z.string().trim().max(150, 'Keep the medication under 150 characters.').optional().default(''),
+  dateFrom: isoDate.optional(),
+  dateTo: isoDate.optional(),
+  sortBy: sortBy(['date', 'createdAt', 'code']).default('date'),
+  order: order.default('desc'),
+  ...paginationOf(100),
+}).strict().refine(dateRangeOk, dateRangeIssue).transform(withPageSize(20));
 
 export const codeParams = z.object({
   code: z.string().trim().toUpperCase().regex(/^RX-[A-Z0-9]{4}-\d{2}$/, 'Codes look like RX-AB12-34.'),

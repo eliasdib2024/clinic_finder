@@ -1,7 +1,7 @@
 import { tx } from '../../lib/i18n';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Building2, Plus, Pencil, Trash2, Search, Phone, MapPin, MapPinOff, LocateFixed } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, SkeletonRows } from '../../components/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, Modal, Pager, Select, Skeleton, SkeletonRows } from '../../components/ui';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listClinics, createClinic, updateClinic, deleteClinic } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
@@ -99,13 +99,17 @@ export default function AdminClinics() {
   const [q, setQ] = useState('');
   const [gov, setGov] = useState('');
   const [pinless, setPinless] = useState(false);
-  const dq = useDebounce(q, 200);
+  const [page, setPage] = useState(1);
+  const dq = useDebounce(q, 300);
   const [form, setForm] = useState(null); // { initial }
   const [del, setDel] = useState(null);
-  const { data, loading, error, reload } = useAsync(() => listClinics(), []);
+  // Search (name, city, address), the governorate, "without a map pin", the order and the page: all by the API
+  const { data, loading, error, reload } = useAsync(() => listClinics({ q: dq, governorate: gov, pinless, page, pageSize: 20 }), [dq, gov, pinless, page]);
+  useEffect(() => { setPage(1); }, [dq, gov, pinless]);
   const refresh = () => { reload(); reloadCatalog().catch(() => {}); };
-  const missing = (data || []).filter((c) => !c.location).length;
-  const items = (data || []).filter((c) => (!gov || c.governorate === gov) && (!pinless || !c.location) && (!dq || [c.name, c.city, c.address].some((x) => x.toLowerCase().includes(dq.toLowerCase()))));
+  const missing = data?.withoutLocation ?? 0;
+  const items = data?.items ?? [];
+  const narrowed = !!(dq || gov || pinless);
 
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
@@ -118,9 +122,9 @@ export default function AdminClinics() {
         <Select aria-label={tx('Governorate')} value={gov} onChange={(e) => setGov(e.target.value)} placeholder={tx('All governorates')} options={GOVERNORATES} style={{ width: 210 }} />
         {(missing > 0 || pinless) && <Button size="sm" variant={pinless ? 'primary' : 'secondary'} icon={MapPinOff} onClick={() => setPinless((x) => !x)} aria-pressed={pinless}>{tx(missing === 1 ? '1 clinic without a map pin' : '{0} clinics without a map pin', { 0: missing })}</Button>}
       </div>
-      <section className="panel panel-flush">
-        {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
-          <EmptyState icon={Building2} title={data?.length ? tx('No clinics match') : tx('No clinics yet')} action={!data?.length && <Button icon={Plus} onClick={() => setForm({ initial: null })}>{tx('Add the first clinic')}</Button>}>{data?.length ? tx('Try another search.') : tx('Add clinics so doctors can link their profile to them.')}</EmptyState>
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
+        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
+          <EmptyState icon={Building2} title={narrowed ? tx('No clinics match') : tx('No clinics yet')} action={!narrowed && <Button icon={Plus} onClick={() => setForm({ initial: null })}>{tx('Add the first clinic')}</Button>}>{narrowed ? tx('Try another search.') : tx('Add clinics so doctors can link their profile to them.')}</EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table responsive">
@@ -150,6 +154,7 @@ export default function AdminClinics() {
           </div>
         )}
       </section>
+      <Pager pagination={data?.pagination} onChange={setPage} />
       <ClinicForm open={!!form} initial={form?.initial} onClose={() => setForm(null)} onSaved={refresh} />
       <ConfirmDialog open={!!del} onClose={() => setDel(null)} title={tx('Delete {0}?', {
         0: del?.name

@@ -1,10 +1,10 @@
 import { tx } from '../../lib/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Trash2, Eye, PenLine, AlertTriangle, ShieldAlert, ArrowLeft, Stethoscope } from 'lucide-react';
+import { Plus, Trash2, Eye, PenLine, AlertTriangle, ShieldAlert, ArrowLeft, Stethoscope, Search } from 'lucide-react';
 import { Button, Checkbox, Field, Input, Modal, Select, Switch, Textarea, Skeleton } from '../../components/ui';
 import { PrescriptionDocument } from '../../components/shared/PrescriptionDocument';
-import { useAsync, useBeforeUnload, useDocumentTitle } from '../../hooks';
+import { useAsync, useBeforeUnload, useDebounce, useDocumentTitle } from '../../hooks';
 import { getMyPatients, getPatientRecord, getMyDoctorProfile } from '../../services/doctorService';
 import { createPrescription } from '../../services/prescriptionService';
 import { useToast } from '../../context/ToastContext';
@@ -35,7 +35,10 @@ export default function NewPrescription() {
   const [preview, setPreview] = useState(false);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
-  const patients = useAsync(() => getMyPatients(), []);
+  // The picker lists at most 50 patients by name; typing searches all of them on the server
+  const [patientQ, setPatientQ] = useState('');
+  const dPatientQ = useDebounce(patientQ, 300);
+  const patients = useAsync(() => getMyPatients({ q: dPatientQ, sortBy: 'name', order: 'asc', pageSize: 50 }), [dPatientQ]);
   const me = useAsync(() => getMyDoctorProfile(), []);
   const record = useAsync(() => (patientId ? getPatientRecord(patientId) : Promise.resolve(null)), [patientId]);
 
@@ -43,6 +46,12 @@ export default function NewPrescription() {
   useBeforeUnload(dirty && !busy);
 
   const patient = record.data?.patient;
+  const patientOptions = useMemo(() => {
+    const list = (patients.data?.items || []).map((p) => ({ value: p.id, label: p.name }));
+    // keep the chosen patient (e.g. from ?patient=) in the list even when the search no longer shows them
+    if (patientId && patient && !list.some((o) => o.value === patientId)) list.unshift({ value: patientId, label: patient.name });
+    return list;
+  }, [patients.data, patientId, patient]);
   const linkable = (record.data?.appointments || []).filter((a) => ['confirmed', 'completed'].includes(a.status) && !a.prescriptionId);
   useEffect(() => { if (record.data && appointmentId && !linkable.some((a) => a.id === appointmentId)) setAppointmentId(''); /* eslint-disable-next-line */ }, [record.data]);
 
@@ -129,9 +138,11 @@ export default function NewPrescription() {
 
       <section className="panel panel-pad stack" aria-labelledby="pt-h">
         <h2 id="pt-h" style={{ fontSize: 16 }}>{tx('Patient')}</h2>
+        {/* more than 50 patients: a search box narrows the list below (searched on the server) */}
+        {(patientQ || (patients.data?.total ?? 0) > 50) && <div style={{ maxWidth: 420 }}><Input icon={Search} type="search" value={patientQ} maxLength={100} onChange={(e) => setPatientQ(e.target.value)} placeholder={tx('Search by name, phone, email or insurance')} aria-label={tx('Search patients')} /></div>}
         <div className="grid grid-2" style={{ '--gap': '14px' }}>
           <Field label={tx('Patient')} required error={errors.patientId}>
-            {patients.loading ? <Skeleton h={44} /> : <Select value={patientId} onChange={(e) => { setPatientId(e.target.value); setAppointmentId(''); setErrors({}); }} placeholder={tx('Select a patient')} options={(patients.data || []).map((p) => ({ value: p.id, label: p.name }))} />}
+            {patients.loading && !patients.data ? <Skeleton h={44} /> : <Select value={patientId} onChange={(e) => { setPatientId(e.target.value); setAppointmentId(''); setErrors({}); }} placeholder={tx('Select a patient')} options={patientOptions} />}
           </Field>
           <Field label={tx('Linked appointment')} hint={tx('Linking a confirmed visit from today or earlier marks it completed.')}>
             <Select value={appointmentId} onChange={(e) => setAppointmentId(e.target.value)} disabled={!patientId} placeholder={tx('No linked appointment')}

@@ -1,11 +1,23 @@
 import { z } from 'zod';
-import { id } from './common.schemas.js';
+import { id, search, sortBy, order, paginationOf, withPageSize } from './common.schemas.js';
 import { lebanonPoint } from './nearby.schemas.js';
 import { normalizeLebanesePhone } from '../utils/phone.js';
 
 export const statsQuery = z.object({ days: z.coerce.number().int().min(7).max(60).default(14) }).strict();
 
-export const clinicsQuery = z.object({ q: z.string().trim().max(100).optional().default('') }).strict();
+const bool = z.enum(['true', 'false', '1', '0'], { error: 'Use true or false.' }).transform((v) => v === 'true' || v === '1');
+
+// GET /admin/clinics – q: name, address or city. hasLocation=false: only clinics without a map pin.
+export const clinicsQuery = z.object({
+  q: search,
+  governorateId: id.optional(),
+  cityId: id.optional(),
+  typeId: id.optional(),
+  hasLocation: bool.optional(),
+  sortBy: sortBy(['name', 'city', 'createdAt', 'doctors']).default('name'),
+  order: order.optional(),
+  ...paginationOf(100),
+}).strict().transform(withPageSize(20)).transform((q) => ({ ...q, order: q.order ?? (q.sortBy === 'name' || q.sortBy === 'city' ? 'asc' : 'desc') }));
 
 const optionalPhone = z.string().trim().max(30).optional().default('')
   .transform((v, ctx) => {

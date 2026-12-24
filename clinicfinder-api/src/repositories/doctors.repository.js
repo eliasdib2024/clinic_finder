@@ -1,5 +1,6 @@
 // doctors.repository.js – doctor profiles and their verification
 import { prisma } from '../config/prisma.js';
+import { like, skipTake, orderByOf } from '../utils/pagination.js';
 import { USER_PROFILE_INCLUDE } from './includes.js';
 
 // Everything the admin's review shows: the practice, languages, insurances accepted and education
@@ -47,16 +48,30 @@ export async function updateProfile(doctorId, data, { languageIds, insuranceIds,
   });
 }
 
-export async function list({ verification }, { page, pageSize }) {
-  const where = verification ? { verificationStatus: verification } : {};
-  const [items, total] = await prisma.$transaction([
-    prisma.doctor.findMany({
-      where, include: DOCTOR_WITH_USER, orderBy: { verificationSubmittedAt: 'asc' },
-      skip: (page - 1) * pageSize, take: pageSize,
-    }),
+const APPLICATION_SORTS = {
+  submittedAt: (o) => ({ verificationSubmittedAt: o }),
+  reviewedAt: (o) => ({ verificationReviewedAt: { sort: o, nulls: 'last' } }),
+  name: (o) => ({ user: { fullName: o } }),
+};
+
+/**
+ * Doctor applications, one page. `counts` holds how many applications match the search in each status
+ * (pending, approved, rejected, all), for the tabs of the verification page.
+ */
+export async function list({ verification, q, specialtyId, sortBy = 'submittedAt', order = 'asc' }, { page, pageSize }) {
+  const base = {
+    ...(specialtyId && { specialtyId }),
+    ...(q && { OR: [{ user: { fullName: like(q) } }, { user: { email: like(q) } }, { license: like(q) }] }),
+  };
+  const where = { ...base, ...(verification && { verificationStatus: verification }) };
+  const [items, total, groups] = await prisma.$transaction([
+    prisma.doctor.findMany({ where, include: DOCTOR_WITH_USER, orderBy: orderByOf(APPLICATION_SORTS, sortBy, order), ...skipTake({ page, pageSize }) }),
     prisma.doctor.count({ where }),
+    prisma.doctor.groupBy({ by: ['verificationStatus'], where: base, _count: { _all: true }, orderBy: { verificationStatus: 'asc' } }),
   ]);
-  return { items, total };
+  const counts = { all: 0, pending: 0, approved: 0, rejected: 0 };
+  for (const g of groups) { counts[g.verificationStatus] = g._count._all; counts.all += g._count._all; }
+  return { items, total, counts };
 }
 
 export const findById = (id) => prisma.doctor.findUnique({ where: { id }, include: DOCTOR_WITH_USER });

@@ -64,10 +64,11 @@ export function DashboardLayout({ role }) {
   useEffect(() => { setDrawer(false); }, [location.pathname]);
   useEffect(() => {
     if (role === 'doctor') {
-      listMyAppointments({ status: 'pending' }).then((l) => setCounts({ pending: l.length })).catch(() => {});
+      // Only the count is needed: one row, the total comes from the API
+      listMyAppointments({ status: 'pending', pageSize: 1 }).then((l) => setCounts({ pending: l.total })).catch(() => {});
       getMyDoctorProfile().then((d) => setVerification(d.verification)).catch(() => {});
     }
-    if (role === 'admin') listDoctorsByVerification('pending').then((l) => setCounts({ verifications: l.length })).catch(() => {});
+    if (role === 'admin') listDoctorsByVerification('pending', { pageSize: 1 }).then((l) => setCounts({ verifications: l.total })).catch(() => {});
   }, [role, location.pathname, location.search]);
 
   const signOut = useSignOut();   // asks "Are you sure?" first

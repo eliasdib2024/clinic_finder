@@ -1,5 +1,6 @@
 // users.repository.js – the only place that reads/writes the users table
 import { prisma } from '../config/prisma.js';
+import { like, skipTake, orderByOf } from '../utils/pagination.js';
 import { USER_PROFILE_INCLUDE } from './includes.js';
 import { recomputeDoctorRating, removeReviewNotifications, REVIEW_FOR_NOTIFICATION } from './reviews.repository.js';
 
@@ -119,26 +120,36 @@ export const existsByEmail = async (email) =>
 export const findById = (id) =>
   prisma.user.findUnique({ where: { id }, include: USER_PROFILE_INCLUDE });
 
+// Phone numbers are stored as +961XXXXXXXX: "03 123 456" is also looked up as its digits without the leading 0
+const phoneDigits = (search) => search.replace(/\D/g, '').replace(/^(961|0)/, '');
+
 function whereFrom({ role, status, search }) {
+  const digits = search ? phoneDigits(search) : '';
   return {
-    ...(role && { role }),
+    ...(role?.length && { role: { in: role } }),
     ...(status && { status }),
     ...(search && {
       OR: [
-        { fullName: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search } },
+        { fullName: like(search) },
+        { email: like(search) },
+        { phone: like(search) },
+        ...(digits.length >= 3 ? [{ phone: like(digits) }] : []),
       ],
     }),
   };
 }
 
-export async function list(filters, { page, pageSize }) {
+const USER_SORTS = {
+  createdAt: (o) => ({ createdAt: o }),
+  name: (o) => ({ fullName: o }),
+  email: (o) => ({ email: o }),
+};
+
+export async function list({ sortBy = 'createdAt', order = 'desc', ...filters }, { page, pageSize }) {
   const where = whereFrom(filters);
   const [items, total] = await prisma.$transaction([
     prisma.user.findMany({
-      where, include: USER_PROFILE_INCLUDE, orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * pageSize, take: pageSize,
+      where, include: USER_PROFILE_INCLUDE, orderBy: orderByOf(USER_SORTS, sortBy, order), ...skipTake({ page, pageSize }),
     }),
     prisma.user.count({ where }),
   ]);

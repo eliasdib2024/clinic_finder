@@ -3,6 +3,7 @@
 // (move them first), and a governorate can only go once none of its cities is in use.
 import { notFound, conflict, validationFailed } from '../errors/http-error.js';
 import { prisma } from '../config/prisma.js';
+import { sameText } from '../utils/pagination.js';
 import * as activity from '../repositories/activity.repository.js';
 
 const point = (latitude, longitude) => (latitude != null && longitude != null ? { latitude, longitude } : null);
@@ -26,13 +27,13 @@ export async function list() {
   };
 }
 
-const sameName = (name) => ({ equals: name, mode: 'insensitive' });
+const sameName = (name) => sameText(name);
 
 // ---------------------------------------------------------------- governorates
 
 export async function createGovernorate({ name }) {
   if (await prisma.governorate.findFirst({ where: { name: sameName(name) } })) {
-    throw conflict('This governorate already exists.', [{ field: 'name', message: 'This governorate already exists.' }]);
+    throw conflict('GOVERNORATE_DUPLICATE', 'This governorate already exists.', [{ field: 'name', message: 'This governorate already exists.' }]);
   }
   const g = await prisma.governorate.create({ data: { name } });
   await activity.logActivity('Governorate “{0}” added', 'catalog', { 0: name });
@@ -43,7 +44,7 @@ export async function renameGovernorate(id, { name }) {
   const g = await prisma.governorate.findUnique({ where: { id } });
   if (!g) throw notFound('Governorate');
   if (await prisma.governorate.findFirst({ where: { name: sameName(name), id: { not: id } } })) {
-    throw conflict('This governorate already exists.', [{ field: 'name', message: 'This governorate already exists.' }]);
+    throw conflict('GOVERNORATE_DUPLICATE', 'This governorate already exists.', [{ field: 'name', message: 'This governorate already exists.' }]);
   }
   await prisma.governorate.update({ where: { id }, data: { name } });
   await activity.logActivity('Governorate “{0}” renamed to “{1}”', 'catalog', { 0: g.name, 1: name });
@@ -57,7 +58,7 @@ export async function deleteGovernorate(id) {
   const inUse = g.cities.filter((c) => used(usageOf(c)));
   if (inUse.length) {
     const names = inUse.slice(0, 5).map((c) => c.name).join(', ');
-    throw conflict(`Some of its cities are in use (${names}${inUse.length > 5 ? '…' : ''}). Move their doctors, clinics and patients to another city first.`);
+    throw conflict('GOVERNORATE_CITIES_IN_USE', `Some of its cities are in use (${names}${inUse.length > 5 ? '…' : ''}). Move their doctors, clinics and patients to another city first.`);
   }
   await prisma.$transaction([
     prisma.city.deleteMany({ where: { governorateId: id } }),
@@ -70,7 +71,7 @@ export async function deleteGovernorate(id) {
 
 async function checkCityName(governorateId, name, id) {
   if (await prisma.city.findFirst({ where: { governorateId, name: sameName(name), ...(id && { id: { not: id } }) } })) {
-    throw conflict('This city already exists in this governorate.', [{ field: 'name', message: 'This city already exists in this governorate.' }]);
+    throw conflict('CITY_DUPLICATE', 'This city already exists in this governorate.', [{ field: 'name', message: 'This city already exists in this governorate.' }]);
   }
 }
 
@@ -88,7 +89,7 @@ export async function updateCity(id, { name, governorateId, location }) {
   const c = await prisma.city.findUnique({ where: { id } });
   if (!c) throw notFound('City');
   const gid = governorateId ?? c.governorateId;
-  if (!(await prisma.governorate.findUnique({ where: { id: gid } }))) throw validationFailed([{ field: 'governorateId', message: 'Choose a governorate.' }]);
+  if (!(await prisma.governorate.findUnique({ where: { id: gid } }))) throw validationFailed('CITY_UNKNOWN_GOVERNORATE', [{ field: 'governorateId', message: 'Choose a governorate.' }]);
   await checkCityName(gid, name, id);
   const updated = await prisma.city.update({
     where: { id },
@@ -105,7 +106,7 @@ export async function deleteCity(id) {
   const u = usageOf(c);
   if (used(u)) {
     const parts = [u.doctors && `${u.doctors} doctor(s)`, u.clinics && `${u.clinics} clinic(s)`, u.patients && `${u.patients} patient(s)`].filter(Boolean).join(', ');
-    throw conflict(`${c.name} is used by ${parts}. Move them to another city first.`);
+    throw conflict('CITY_IN_USE', `${c.name} is used by ${parts}. Move them to another city first.`);
   }
   await prisma.city.delete({ where: { id } });
   await activity.logActivity('City “{0}” deleted', 'catalog', { 0: c.name });

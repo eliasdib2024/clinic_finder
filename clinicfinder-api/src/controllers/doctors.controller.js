@@ -45,7 +45,7 @@ export async function saveMySchedule(req, res) {
 }
 
 export async function myPatients(req, res) {
-  res.json(await patientRecords.list(req.user.id));
+  res.json(await patientRecords.list(req.user.id, req.validatedQuery));
 }
 
 export async function myPatient(req, res) {

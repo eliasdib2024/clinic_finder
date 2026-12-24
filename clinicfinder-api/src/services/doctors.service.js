@@ -5,7 +5,8 @@ import * as doctorsRepository from '../repositories/doctors.repository.js';
 import * as lookupsRepository from '../repositories/lookups.repository.js';
 import * as activity from '../repositories/activity.repository.js';
 import { hashPassword } from '../utils/password.js';
-import { toDoctorApplicationDto, toUserDto, page } from '../utils/serializers.js';
+import { toDoctorApplicationDto, toUserDto } from '../utils/serializers.js';
+import { paged } from '../utils/pagination.js';
 import { prisma } from '../config/prisma.js';
 import * as scheduleRepository from '../repositories/schedule.repository.js';
 import { planOf } from './schedule.service.js';
@@ -29,10 +30,10 @@ export async function register({ name, email, phone, password, language, special
   ]);
   if (!specialtyOk) errors.push({ field: 'specialtyId', message: 'Choose a specialty from the list.' });
   if (!cityOk) errors.push({ field: 'cityId', message: 'Choose a city from the list.' });
-  if (errors.length) throw validationFailed(errors);
+  if (errors.length) throw validationFailed('DOCTOR_SIGNUP_UNKNOWN_CHOICE', errors);
   if (emailTaken) errors.push({ field: 'email', message: 'An account with this email already exists.' });
   if (licenseTaken) errors.push({ field: 'licenseNumber', message: 'This license number is already registered.' });
-  if (errors.length) throw conflict(errors[0].message, errors);
+  if (errors.length) throw conflict(emailTaken ? 'DOCTOR_SIGNUP_EMAIL_TAKEN' : 'DOCTOR_SIGNUP_LICENSE_TAKEN', errors[0].message, errors);
 
   const fullName = withDoctorTitle(name);
   const user = await doctorsRepository.createWithUser(
@@ -59,8 +60,8 @@ export async function register({ name, email, phone, password, language, special
 }
 
 export async function list(filters, paging) {
-  const { items, total } = await doctorsRepository.list(filters, paging);
-  return page(items.map(toDoctorApplicationDto), total, paging);
+  const { items, total, counts } = await doctorsRepository.list(filters, paging);
+  return paged(items.map(toDoctorApplicationDto), total, paging, { counts });
 }
 
 export async function getById(id) {
@@ -73,10 +74,10 @@ export async function getById(id) {
 export async function review(adminId, id, { status, reason }) {
   const doctor = await doctorsRepository.findById(id);
   if (!doctor) throw notFound(`Doctor ${id}`);
-  if (doctor.verificationStatus === status) throw conflict(`This application is already ${status}.`);
+  if (doctor.verificationStatus === status) throw conflict('VERIFICATION_ALREADY_DECIDED', `This application is already ${status}.`);
   // Patients will contact and book this doctor: the address must be real before the profile goes public
   if (status === 'approved' && !doctor.user.emailVerified) {
-    throw conflict('This doctor has not confirmed their email address yet. They need to enter the code we emailed them first.');
+    throw conflict('VERIFICATION_EMAIL_UNCONFIRMED', 'This doctor has not confirmed their email address yet. They need to enter the code we emailed them first.');
   }
 
   const updated = await doctorsRepository.update(id, {
@@ -126,7 +127,7 @@ export async function updateMe(userId, changes) {
   if (changes.insuranceIds && !(await lookupsRepository.insurancesExist(changes.insuranceIds))) {
     errors.push({ field: 'insuranceIds', message: 'Choose insurers from the list.' });
   }
-  if (errors.length) throw validationFailed(errors);
+  if (errors.length) throw validationFailed('DOCTOR_PROFILE_UNKNOWN_CHOICE', errors);
 
   const data = {};
   for (const key of ['bio', 'fee', 'experience', 'videoConsult']) if (changes[key] !== undefined) data[key] = changes[key];
@@ -159,9 +160,9 @@ export async function updateMe(userId, changes) {
 // A rejected doctor sends the application again (POST /doctors/me/verification)
 export async function resubmit(userId, { licenseNumber, note }) {
   const doctor = await myDoctor(userId);
-  if (doctor.verificationStatus !== 'rejected') throw conflict('Only rejected applications can be re-submitted.');
+  if (doctor.verificationStatus !== 'rejected') throw conflict('VERIFICATION_NOT_REJECTED', 'Only rejected applications can be re-submitted.');
   if (licenseNumber && await doctorsRepository.existsByLicense(licenseNumber, doctor.id)) {
-    throw conflict('This license number is already registered.', [{ field: 'licenseNumber', message: 'This license number is already registered.' }]);
+    throw conflict('VERIFICATION_LICENSE_TAKEN', 'This license number is already registered.', [{ field: 'licenseNumber', message: 'This license number is already registered.' }]);
   }
 
   await doctorsRepository.updateProfile(doctor.id, {

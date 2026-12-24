@@ -13,7 +13,7 @@ import * as profileReminder from './profile-reminder.service.js';
 // Step 1 of patient sign-up: create the account and sign the patient in
 export async function register({ name, email, phone, password, language }) {
   if (await usersRepository.existsByEmail(email)) {
-    throw conflict('An account with this email already exists.', [{ field: 'email', message: 'An account with this email already exists.' }]);
+    throw conflict('PATIENT_SIGNUP_EMAIL_TAKEN', 'An account with this email already exists.', [{ field: 'email', message: 'An account with this email already exists.' }]);
   }
 
   const user = await patientsRepository.createWithUser({
@@ -47,7 +47,7 @@ async function checkReferences(data) {
   if (data.insuranceId && !(await lookupsRepository.insuranceExists(data.insuranceId))) {
     errors.push({ field: 'insuranceId', message: 'Choose an insurer from the list.' });
   }
-  if (errors.length) throw validationFailed(errors);
+  if (errors.length) throw validationFailed('HEALTH_PROFILE_UNKNOWN_CHOICE', errors);
 }
 
 function toColumns(data) {
@@ -94,7 +94,7 @@ export async function updateHealthProfile(userId, changes) {
   const insuranceId = changes.insuranceId !== undefined ? changes.insuranceId : patient.insuranceId;
   const insuranceNumber = changes.insuranceNumber !== undefined ? changes.insuranceNumber : patient.insuranceNumber;
   if (insuranceId && !insuranceNumber) {
-    throw validationFailed([{ field: 'insuranceNumber', message: 'Enter your policy or membership number.' }]);
+    throw validationFailed('HEALTH_PROFILE_INSURANCE_NUMBER_REQUIRED', [{ field: 'insuranceNumber', message: 'Enter your policy or membership number.' }]);
   }
   await save(userId, changes);
   await profileReminder.sync(userId);   // clears the reminder once nothing is missing

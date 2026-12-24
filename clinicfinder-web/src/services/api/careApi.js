@@ -1,7 +1,7 @@
 // Care endpoints of clinicfinder-api: the doctor's week, free slots, appointments, prescriptions,
 // the doctor's patients and notifications. Every answer is turned into the shape the pages already use
 // (the shape the pages use), so the pages do not need to know the API's field names.
-import { http } from '../http';
+import { http, queryString, pageFrom } from '../http';
 import { tx } from '../../lib/i18n';
 import { translated } from './authApi';
 import { publicDoctorId, apiIdOfPublicDoctor, planningFrom } from './bridge';
@@ -85,10 +85,13 @@ export const getSlots = (apiDoctorId, date) => api(async () => (await http.get(`
 export const getAvailability = (apiDoctorId, days) => api(async () => (await http.get(`/directory/doctors/${apiDoctorId}/availability?days=${days}`)).days);
 
 // ---- appointments
-export const listAppointments = ({ scope = 'all', status, date } = {}) => api(async () => {
-  const q = new URLSearchParams({ scope, ...(status && { status }), ...(date && { date }) });
-  return (await http.get(`/appointments?${q}`)).items.map(appointmentFromApi);
-});
+/**
+ * One page of the caller's appointments, searched, filtered and sorted by the API:
+ * { scope, status (one or a list), date, dateFrom, dateTo, type, doctorId, patientId, q, sortBy, order, page, pageSize }
+ * → { items, total, pagination, counts: { all, byStatus, byScope } }
+ */
+export const listAppointments = (params = {}) => api(async () =>
+  pageFrom(await http.get(`/appointments?${queryString({ ...params, q: params.q?.trim() })}`), appointmentFromApi));
 export const getAppointment = (id) => api(async () => appointmentFromApi(await http.get(`/appointments/${num(id)}`)));
 export const createAppointment = ({ apiDoctorId, date, time, type, reason }) => api(async () =>
   appointmentFromApi(await http.post('/appointments', { doctorId: apiDoctorId, date, time, type, reason: String(reason).trim() })));
@@ -103,8 +106,12 @@ const allergyText = (msg) => {
   const m = /^Possible allergy conflict: patient is allergic to (.+)\.$/.exec(String(msg));
   return m ? tx('Possible allergy conflict: patient is allergic to {0}.', { 0: m[1] }) : msg;
 };
-export const listPrescriptions = ({ q = '' } = {}) => api(async () =>
-  (await http.get(`/prescriptions?${new URLSearchParams({ q: q.trim() })}`)).items.map(prescriptionFromApi));
+/**
+ * One page of prescriptions: { q, doctorId, patientId, medication, dateFrom, dateTo, sortBy, order, page, pageSize }
+ * → { items, total, pagination, facets: { doctors: [{ id, name }] } }
+ */
+export const listPrescriptions = (params = {}) => api(async () =>
+  pageFrom(await http.get(`/prescriptions?${queryString({ ...params, q: params.q?.trim() })}`), prescriptionFromApi));
 export const getPrescription = (id) => api(async () => prescriptionFromApi(await http.get(`/prescriptions/${num(id)}`)));
 export const verifyPrescription = (code) => api(async () => {
   const v = await http.get(`/prescriptions/verify/${encodeURIComponent(code)}`);
@@ -130,7 +137,7 @@ export const createPrescription = ({ patientId, appointmentId, diagnosis, medica
   } catch (err) {
     // "medications.1.name" → "m1name": the form shows the message under that row's field
     if (err.fields) err.fields = Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k.replace(/^medications\.(\d+)\.(\w+)$/, (_, i, f) => `m${formRow(i)}${f}`), allergyText(v)]));
-    if (err.status === 409 && /^Possible allergy conflict/.test(err.message)) err.message = tx('Possible allergy conflict. Review the medications, or confirm to prescribe anyway.');
+    if (err.code === 'PRESCRIPTION_ALLERGY_CONFLICT' || (err.status === 409 && /^Possible allergy conflict/.test(err.message))) err.message = tx('Possible allergy conflict. Review the medications, or confirm to prescribe anyway.');
     throw err;
   }
   return { ...prescriptionFromApi(rx), appointmentCompleted: rx.appointmentCompleted };
@@ -140,7 +147,8 @@ export const createPrescription = ({ patientId, appointmentId, diagnosis, medica
 export const emailPrescription = (id, { language } = {}) => api(() => http.post(`/prescriptions/${num(id)}/email`, language ? { language } : {}));
 
 // ---- the doctor's patients
-export const listMyPatients = () => api(async () => (await http.get('/doctors/me/patients')).items.map((p) => ({
+/** One page of the doctor's patients: { q, filter ('upcoming' | 'allergies'), sortBy, order, page, pageSize } */
+export const listMyPatients = (params = {}) => api(async () => pageFrom(await http.get(`/doctors/me/patients?${queryString({ ...params, q: params.q?.trim() })}`), (p) => ({
   ...patientView(p), status: p.status, visits: p.visits, lastVisit: p.lastVisit, nextVisit: p.nextVisit, totalAppointments: p.totalAppointments,
 })));
 export const getPatientRecord = (patientId) => api(async () => {

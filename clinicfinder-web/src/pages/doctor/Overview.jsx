@@ -1,5 +1,5 @@
 import { getLocale, tx } from '../../lib/i18n';
-import { useMemo } from 'react';
+
 import { Link } from 'react-router-dom';
 import { CalendarDays, Inbox, CalendarCheck, Users, Video, CalendarClock, ShieldCheck, ArrowRight, Sun } from 'lucide-react';
 import { Avatar, Badge, Button, EmptyState, ErrorState, SkeletonRows, StatusBadge, AnimatedNumber, VerificationBadge, Skeleton } from '../../components/ui';
@@ -48,20 +48,25 @@ export default function DoctorOverview() {
   useDocumentTitle(tx('Overview'));
   const { user } = useAuth();
   const today = todayISO();
-  const all = useAsync(() => listMyAppointments({ scope: 'all' }), []);
+  // Each panel asks the API only for what it shows; the numbers come from the API's totals and counts
+  const all = useAsync(async () => {
+    const asc = { sortBy: 'date', order: 'asc' };
+    const [todays, pending, ...days] = await Promise.all([
+      listMyAppointments({ date: today, status: ['pending', 'confirmed', 'completed', 'no-show'], ...asc, pageSize: 100 }),   // one day's visits
+      listMyAppointments({ dateFrom: today, status: 'pending', ...asc, pageSize: 5 }),   // counts: everything from today on
+      ...Array.from({ length: 6 }, (_, i) => listMyAppointments({ date: addDays(today, i + 1), pageSize: 1 })),   // counts per day
+    ]);
+    return { todays, pending, days: [todays, ...days] };
+  }, []);
   const profile = useAsync(() => getMyDoctorProfile(), []);
-  const patients = useAsync(() => getMyPatients(), []);
+  const patients = useAsync(() => getMyPatients({ pageSize: 1 }), []);
   const { buttons, dialogs } = useAppointmentActions(() => all.reload());
 
-  const list = all.data || [];
-  const todays = list.filter((a) => a.date === today && ['pending', 'confirmed', 'completed', 'no-show'].includes(a.status)).sort((a, b) => a.time.localeCompare(b.time));
-  const pending = list.filter((a) => a.status === 'pending' && a.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const confirmed = list.filter((a) => a.status === 'confirmed' && a.date >= today);
-  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(today, i);
-    const day = list.filter((a) => a.date === date && ['pending', 'confirmed'].includes(a.status));
-    return { date, confirmed: day.filter((a) => a.status === 'confirmed').length, pending: day.filter((a) => a.status === 'pending').length };
-  }), [list, today]);
+  const todays = all.data?.todays.items ?? [];
+  const pending = all.data?.pending.items ?? [];
+  const pendingTotal = all.data?.pending.total ?? 0;
+  const confirmedTotal = all.data?.pending.counts.byStatus.confirmed ?? 0;
+  const week = (all.data?.days ?? []).map((r, i) => ({ date: addDays(today, i), confirmed: r.counts.byStatus.confirmed, pending: r.counts.byStatus.pending }));
   const d = profile.data;
   const lastName = stripDoctorTitle(user.name).split(' ').slice(-1)[0];
 
@@ -81,9 +86,9 @@ export default function DoctorOverview() {
       <div className="grid grid-4" style={{ '--gap': '14px' }}>
         {[
           ['Today’s appointments', todays.length, CalendarDays, 'tone-teal'],
-          ['Pending requests', pending.length, Inbox, 'tone-amber'],
-          ['Confirmed upcoming', confirmed.length, CalendarCheck, 'tone-blue'],
-          ['Patients', patients.data?.length || 0, Users, 'tone-emerald'],
+          ['Pending requests', pendingTotal, Inbox, 'tone-amber'],
+          ['Confirmed upcoming', confirmedTotal, CalendarCheck, 'tone-blue'],
+          ['Patients', patients.data?.total || 0, Users, 'tone-emerald'],
         ].map(([label, value, Icon, tone]) => (
           <div key={label} className="panel kpi">
             <div className="kpi-top"><span className={`kpi-ic ${tone}`}><Icon aria-hidden /></span></div>
@@ -104,16 +109,16 @@ export default function DoctorOverview() {
 
         <div className="stack" style={{ '--gap': '20px' }}>
           <section className="panel" aria-labelledby="pq-h">
-            <div className="panel-head"><h2 id="pq-h">{tx('Booking requests')}</h2>{pending.length > 0 && <Badge tone="amber">{tx('{0} waiting', { 0: pending.length })}</Badge>}</div>
+            <div className="panel-head"><h2 id="pq-h">{tx('Booking requests')}</h2>{pendingTotal > 0 && <Badge tone="amber">{tx('{0} waiting', { 0: pendingTotal })}</Badge>}</div>
             <div className="panel-body">
-              {all.loading ? <SkeletonRows rows={3} /> : pending.length === 0 ? <p className="small muted">{tx('No requests waiting.')}{' '}{d?.autoConfirm ? tx('Auto-confirm is on, so new bookings are confirmed instantly.') : ''}</p> : pending.slice(0, 5).map((a) => (
+              {all.loading ? <SkeletonRows rows={3} /> : pending.length === 0 ? <p className="small muted">{tx('No requests waiting.')}{' '}{d?.autoConfirm ? tx('Auto-confirm is on, so new bookings are confirmed instantly.') : ''}</p> : pending.map((a) => (
                 <div key={a.id} className="list-row" style={{ flexWrap: 'wrap' }}>
                   <Avatar name={a.patient.name} size={38} />
                   <div className="grow" style={{ minWidth: 140 }}><div className="strong small">{a.patient.name}</div><div className="tiny muted">{tx('{0}, {1}', { 0: relativeDay(a.date), 1: formatTime(a.time) })} · {a.type === 'video' ? tx('Video') : tx('In person')}</div><div className="tiny muted">{tx(a.reason)}</div></div>
                   <div className="row" style={{ '--gap': '6px' }}>{buttons(a)}</div>
                 </div>
               ))}
-              {pending.length > 5 && <Link to="/doctor/appointments?tab=pending" className="small strong">{tx('See all {0} requests', { 0: pending.length })}</Link>}
+              {pendingTotal > 5 && <Link to="/doctor/appointments?tab=pending" className="small strong">{tx('See all {0} requests', { 0: pendingTotal })}</Link>}
             </div>
           </section>
 

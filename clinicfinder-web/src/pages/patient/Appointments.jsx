@@ -1,13 +1,13 @@
 import { tx } from '../../lib/i18n';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, CalendarClock, XCircle, FileText, RotateCw, Info, Search, AlertTriangle, History, Ban, Star, Pencil } from 'lucide-react';
-import { Avatar, Button, ConfirmDialog, EmptyState, ErrorState, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
+import { Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Pager, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
 import { DateBlock, AppointmentMeta, StatusNote, RescheduleModal, AppointmentDetail, isLate, hoursUntil } from '../../components/shared/AppointmentBits';
 import { useAsync, useDocumentTitle } from '../../hooks';
 import { listMyAppointments, cancelAppointment } from '../../services/appointmentService';
 import { useToast } from '../../context/ToastContext';
-import { formatDate, formatTime, dateTime, now } from '../../lib/dates';
+import { formatDate, formatTime } from '../../lib/dates';
 import { Stars, ReviewModal } from '../../components/shared/Reviews';
 import { myReviews } from '../../services/api/reviewsApi';
 import { apiIdOfPublicDoctor } from '../../services/api/bridge';
@@ -16,8 +16,10 @@ export default function PatientAppointments() {
   useDocumentTitle(tx('My appointments'));
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') || 'upcoming';
-  const { data, loading, error, reload } = useAsync(() => listMyAppointments({ scope: 'all' }), []);
+  const tab = ['upcoming', 'past', 'cancelled'].includes(params.get('tab')) ? params.get('tab') : 'upcoming';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  // The tab is the API's scope: upcoming visits soonest first, past and cancelled ones latest first (the API's defaults)
+  const { data, loading, error, reload } = useAsync(() => listMyAppointments({ scope: tab, page, pageSize: 20 }), [tab, page]);
   const [reschedule, setReschedule] = useState(null);
   const [cancel, setCancel] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -28,28 +30,21 @@ export default function PatientAppointments() {
     myReviews().then((r) => setReviews({ byDoctor: Object.fromEntries(r.items.map((x) => [x.doctor.id, x])), reviewable: r.reviewable })).catch(() => {});
   }, []);
   useEffect(() => { loadReviews(); }, [loadReviews]);
-  // From the "How was your visit?" notification: ?tab=past&rate=<doctor id> opens the form
+  // From the "How was your visit?" notification: ?tab=past&rate=<doctor id> opens the form.
+  // The visit may not be on this page: then the API is asked for the latest completed visit with that doctor.
   useEffect(() => {
     const id = Number(params.get('rate'));
     if (!id || !data || !reviews.reviewable.includes(id)) return;
-    const a = data.find((x) => apiIdOfPublicDoctor(x.doctorId) === id);
-    if (a) setRating({ apiId: id, name: a.doctor.name });
     const next = new URLSearchParams(params); next.delete('rate'); setParams(next, { replace: true });
+    const onPage = data.items.find((x) => apiIdOfPublicDoctor(x.doctorId) === id);
+    if (onPage) { setRating({ apiId: id, name: onPage.doctor.name }); return; }
+    listMyAppointments({ doctorId: id, status: 'completed', pageSize: 1 })
+      .then((r) => { if (r.items[0]) setRating({ apiId: id, name: r.items[0].doctor.name }); }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, reviews.reviewable]);
 
-  const groups = useMemo(() => {
-    const list = data || [];
-    const t = now().getTime();
-    const isUp = (a) => ['pending', 'confirmed'].includes(a.status) && dateTime(a.date, a.time).getTime() + a.duration * 60000 > t - 12 * 3600000;
-    return {
-      upcoming: list.filter(isUp).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)),
-      past: list.filter((a) => !isUp(a) && !['cancelled', 'declined'].includes(a.status)),
-      cancelled: list.filter((a) => ['cancelled', 'declined'].includes(a.status)),
-    };
-  }, [data]);
-
-  const items = groups[tab] || [];
+  const items = data?.items ?? [];
+  const counts = data?.counts.byScope;
   const doCancel = async () => {
     const a = await cancelAppointment(cancel.id);
     toast.success(tx('Appointment cancelled'), { body: tx('{0} was notified.', {
@@ -67,12 +62,12 @@ export default function PatientAppointments() {
         <Button to="/patient/search" icon={Search}>{tx('Book a new visit')}</Button>
       </div>
       <Tabs label={tx('Appointment lists')} value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[
-        { id: 'upcoming', label: 'Upcoming', count: groups.upcoming.length, icon: CalendarDays },
-        { id: 'past', label: 'Past', count: groups.past.length, icon: History },
-        { id: 'cancelled', label: 'Cancelled', count: groups.cancelled.length, icon: Ban },
+        { id: 'upcoming', label: 'Upcoming', count: counts?.upcoming, icon: CalendarDays },
+        { id: 'past', label: 'Past', count: counts?.past, icon: History },
+        { id: 'cancelled', label: 'Cancelled', count: counts?.cancelled, icon: Ban },
       ]} />
-      <section className="panel panel-flush" aria-live="polite">
-        {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div style={{ padding: 20 }}><SkeletonRows rows={4} /></div> : items.length === 0 ? (
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
+        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={4} /></div> : items.length === 0 ? (
           <EmptyState icon={CalendarDays} title={tab === 'upcoming' ? tx('No upcoming appointments') : tab === 'past' ? tx('No past visits yet') : tx('Nothing cancelled')}
             action={tab === 'upcoming' && <Button to="/patient/search" icon={Search}>{tx('Find a doctor')}</Button>}>
             {tab === 'upcoming' ? tx(
@@ -113,6 +108,7 @@ export default function PatientAppointments() {
           </article>
         ))}
       </section>
+      <Pager pagination={data?.pagination} onChange={(n) => setParams({ tab, ...(n > 1 && { page: String(n) }) }, { replace: true })} />
 
       <RescheduleModal appt={reschedule} open={!!reschedule} onClose={() => setReschedule(null)} onDone={() => reload()} />
       <ConfirmDialog open={!!cancel} onClose={() => setCancel(null)} onConfirm={doCancel} title={tx('Cancel this appointment?')} confirmLabel={tx('Cancel appointment')}

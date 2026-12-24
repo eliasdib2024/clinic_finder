@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { email, fullName, phone, newPassword, id, pagination, language } from './common.schemas.js';
+import { email, fullName, phone, newPassword, id, language, search, sortBy, order, paginationOf, withPageSize } from './common.schemas.js';
 import { lebanonPoint } from './nearby.schemas.js';
 
 // POST /doctors – create a doctor account (application waits for an administrator)
@@ -17,10 +17,25 @@ export const registerDoctorBody = z.object({
 }).strict();
 
 // GET /doctors?verification=pending – admin list
+// GET /doctors (admin) – doctor applications. q: name, email or license number.
+// Defaults: the oldest submission first (the queue order).
 export const listDoctorsQuery = z.object({
-  verification: z.enum(['pending', 'approved', 'rejected']).optional(),
-  ...pagination,
-});
+  verification: z.enum(['pending', 'approved', 'rejected'], { error: 'Choose pending, approved or rejected.' }).optional(),
+  q: search,
+  specialtyId: id.optional(),
+  sortBy: sortBy(['submittedAt', 'name', 'reviewedAt']).default('submittedAt'),
+  order: order.default('asc'),
+  ...paginationOf(100),
+}).strict().transform(withPageSize(20));
+
+// GET /doctors/me/patients – the doctor's patients. filter: upcoming (a visit to come) | allergies (known allergies)
+export const myPatientsQuery = z.object({
+  q: search,
+  filter: z.enum(['upcoming', 'allergies'], { error: 'Choose upcoming or allergies.' }).optional(),
+  sortBy: sortBy(['lastVisit', 'nextVisit', 'name', 'visits']).default('lastVisit'),
+  order: order.optional(),
+  ...paginationOf(100),
+}).strict().transform(withPageSize(20)).transform((q) => ({ ...q, order: q.order ?? (q.sortBy === 'name' || q.sortBy === 'nextVisit' ? 'asc' : 'desc') }));
 
 // PATCH /doctors/:id/verification – admin approves or rejects
 export const verificationBody = z.object({

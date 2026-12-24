@@ -11,6 +11,7 @@ import { logger } from '../loggers/logger.js';
 import { prescriptionPdf, prescriptionFileName } from '../pdf/prescription-pdf.js';
 import { sendPrescription } from './mail.service.js';
 import { config } from '../config/env.js';
+import { paged, skipTake, like, sameText, orderByOf } from '../utils/pagination.js';
 
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O or 1/I – easy to read out on the phone
 const newCode = () => `RX-${Array.from({ length: 4 }, () => ALPHA[randomInt(ALPHA.length)]).join('')}-${String(randomInt(100)).padStart(2, '0')}`;
@@ -43,19 +44,44 @@ export function toPrescriptionDto(p) {
 }
 
 /** GET /prescriptions?q= – the patient's or the doctor's prescriptions, newest first */
-export async function list(user, { q = '' }) {
-  const where = user.role === 'patient' ? { patient: { userId: user.id } }
+const PRESCRIPTION_SORTS = {
+  date: (o) => [{ date: o }, { createdAt: o }],
+  createdAt: (o) => ({ createdAt: o }),
+  code: (o) => ({ code: o }),
+};
+
+/**
+ * GET /prescriptions – the caller's prescriptions (a patient's own, a doctor's issued ones, every one for an admin),
+ * searched, filtered, sorted and paged in the database. `facets.doctors` lists the doctors of the caller's
+ * prescriptions (for the "Doctor" filter), whatever the current page.
+ */
+export async function list(user, { q, doctorId, patientId, medication, dateFrom, dateTo, sortBy, order, page, pageSize }) {
+  const mine = user.role === 'patient' ? { patient: { userId: user.id } }
     : user.role === 'doctor' ? { doctor: { userId: user.id } } : {};
-  const s = q.trim();
-  if (s) {
-    const like = { contains: s, mode: 'insensitive' };
-    where.OR = [
-      { code: like }, { diagnosis: like }, { items: { some: { medicationName: like } } },
-      { doctor: { user: { fullName: like } } }, { patient: { user: { fullName: like } } },
-    ];
+  const and = [mine];
+  if (q) {
+    and.push({ OR: [
+      { code: like(q) }, { diagnosis: like(q) }, { items: { some: { medicationName: like(q) } } },
+      { doctor: { user: { fullName: like(q) } } }, { patient: { user: { fullName: like(q) } } },
+    ] });
   }
-  const rows = await prisma.prescription.findMany({ where, include: INCLUDE, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] });
-  return { items: rows.map(toPrescriptionDto), total: rows.length };
+  if (doctorId) and.push({ doctorId });
+  if (patientId) and.push({ patient: { userId: patientId } });
+  if (medication) and.push({ items: { some: { medicationName: like(medication) } } });
+  if (dateFrom || dateTo) and.push({ date: { ...(dateFrom && { gte: toDbDate(dateFrom) }), ...(dateTo && { lte: toDbDate(dateTo) }) } });
+  const where = { AND: and };
+
+  const [rows, total, doctors] = await prisma.$transaction([
+    prisma.prescription.findMany({ where, include: INCLUDE, orderBy: orderByOf(PRESCRIPTION_SORTS, sortBy, order), ...skipTake({ page, pageSize }) }),
+    prisma.prescription.count({ where }),
+    prisma.doctor.findMany({
+      where: { prescriptions: { some: mine } },
+      select: { id: true, user: { select: { fullName: true } } }, orderBy: { user: { fullName: 'asc' } },
+    }),
+  ]);
+  return paged(rows.map(toPrescriptionDto), total, { page, pageSize }, {
+    facets: { doctors: doctors.map((d) => ({ id: d.id, name: d.user.fullName })) },
+  });
 }
 
 /** GET /prescriptions/:id – the patient, the doctor who wrote it, or an admin */
@@ -81,7 +107,7 @@ export async function verify(code) {
 
 /** A frequency row for the text the doctor chose ("Twice daily"), created when it is new */
 async function frequencyId(tx, desc) {
-  const found = await tx.frequency.findFirst({ where: { desc: { equals: desc, mode: 'insensitive' } } });
+  const found = await tx.frequency.findFirst({ where: { desc: sameText(desc) } });
   return found ? found.id : (await tx.frequency.create({ data: { desc } })).id;
 }
 
@@ -91,22 +117,22 @@ async function frequencyId(tx, desc) {
  */
 export async function create(user, { patientId, appointmentId, diagnosis, medications, notes, followUp, acknowledgeAllergies = false }) {
   const doctor = await appointmentsRepository.doctorOfUser(user.id);
-  if (!doctor) throw forbidden();
-  if (doctor.verificationStatus !== 'approved') throw forbidden('Your profile must be verified before you can issue prescriptions.');
+  if (!doctor) throw forbidden('DOCTOR_PROFILE_MISSING', 'Your doctor profile could not be found. Please sign in again.');
+  if (doctor.verificationStatus !== 'approved') throw forbidden('PRESCRIPTION_DOCTOR_NOT_VERIFIED', 'Your profile must be verified before you can issue prescriptions.');
   const patient = await prisma.patient.findFirst({ where: { userId: patientId }, include: { user: true } });
-  if (!patient) throw validationFailed([{ field: 'patientId', message: 'Select a patient.' }]);
+  if (!patient) throw validationFailed('PRESCRIPTION_PATIENT_UNKNOWN', [{ field: 'patientId', message: 'Select a patient.' }]);
   if (!(await prisma.appointment.count({ where: { doctorId: doctor.id, patientId: patient.id } }))) {
-    throw forbidden('You can only prescribe for your own patients.');
+    throw forbidden('PRESCRIPTION_NOT_YOUR_PATIENT', 'You can only prescribe for your own patients.');
   }
   if (followUp) {
-    if (followUp.date <= todayISO()) throw validationFailed([{ field: 'followUp.date', message: 'The follow-up must be after today.' }]);
-    if (diffDays(followUp.date, todayISO()) > 365) throw validationFailed([{ field: 'followUp.date', message: 'Choose a follow-up within the next year.' }]);
+    if (followUp.date <= todayISO()) throw validationFailed('PRESCRIPTION_FOLLOW_UP_IN_PAST', [{ field: 'followUp.date', message: 'The follow-up must be after today.' }]);
+    if (diffDays(followUp.date, todayISO()) > 365) throw validationFailed('PRESCRIPTION_FOLLOW_UP_TOO_FAR', [{ field: 'followUp.date', message: 'Choose a follow-up within the next year.' }]);
   }
   let appt = null;
   if (appointmentId) {
     appt = await prisma.appointment.findFirst({ where: { id: appointmentId, doctorId: doctor.id, patientId: patient.id }, include: { status: true, prescription: true } });
-    if (!appt) throw validationFailed([{ field: 'appointmentId', message: 'The linked appointment does not belong to this patient.' }]);
-    if (appt.prescription) throw conflict('A prescription already exists for this appointment.');
+    if (!appt) throw validationFailed('PRESCRIPTION_APPOINTMENT_MISMATCH', [{ field: 'appointmentId', message: 'The linked appointment does not belong to this patient.' }]);
+    if (appt.prescription) throw conflict('PRESCRIPTION_ALREADY_EXISTS', 'A prescription already exists for this appointment.');
   }
   // Allergy check: the same rule as the warning on the form. A conflict needs the doctor's explicit
   // confirmation (acknowledgeAllergies) – the warning cannot be skipped by calling the API directly.
@@ -119,7 +145,7 @@ export async function create(user, { patientId, appointmentId, diagnosis, medica
     .filter((c) => c.found.length);
   if (clashes.length && !acknowledgeAllergies) {
     const list = [...new Set(clashes.flatMap((c) => c.found))].join(', ');
-    throw conflict(`Possible allergy conflict: the patient is allergic to ${list}. Review the medications, or confirm to prescribe anyway.`,
+    throw conflict('PRESCRIPTION_ALLERGY_CONFLICT', `Possible allergy conflict: the patient is allergic to ${list}. Review the medications, or confirm to prescribe anyway.`,
       clashes.map((c) => ({ field: `medications.${c.i}.name`, message: `Possible allergy conflict: patient is allergic to ${c.found.join(', ')}.` })));
   }
 
@@ -174,7 +200,7 @@ export async function emailToPatient(user, id, { language } = {}) {
   const patient = await prisma.user.findUnique({
     where: { id: p.patient.userId }, select: { id: true, fullName: true, email: true, language: true, status: true },
   });
-  if (patient.status !== 'active') throw conflict('This patient’s account is not active, so the prescription cannot be emailed.');
+  if (patient.status !== 'active') throw conflict('PRESCRIPTION_EMAIL_PATIENT_INACTIVE', 'This patient’s account is not active, so the prescription cannot be emailed.');
 
   const lang = language ?? patient.language ?? 'en';
   const rx = toPrescriptionDto(p);
@@ -187,7 +213,7 @@ export async function emailToPatient(user, id, { language } = {}) {
     });
   } catch (err) {
     logger.error({ prescriptionId: id, smtpError: err.code, smtpResponse: err.response }, `prescription email could not be sent: ${err.message}`);
-    throw new HttpError(502, 'The email could not be sent. Please try again in a few minutes.');
+    throw new HttpError(502, 'PRESCRIPTION_EMAIL_SEND_FAILED', 'The email could not be sent. Please try again in a few minutes.');
   }
   // The email has left: a problem from here on must not turn the answer into an error
   try {

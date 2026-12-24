@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fullName, phone, pagination, newPassword, email, id, language } from './common.schemas.js';
+import { fullName, phone, newPassword, email, id, language, search, sortBy, order, paginationOf, withPageSize } from './common.schemas.js';
 
 // PATCH /users/me/password – Settings → Password
 export const changePasswordBody = z.object({
@@ -8,12 +8,22 @@ export const changePasswordBody = z.object({
 }).strict();
 
 // GET /users – admin list with filters
+const ROLES = ['patient', 'doctor', 'admin'];
+// GET /users (admin). role: one role or several ("patient,doctor"); search (or q): name, email or phone.
 export const listUsersQuery = z.object({
-  role: z.enum(['patient', 'doctor', 'admin']).optional(),
-  status: z.enum(['active', 'suspended', 'deactivated']).optional(),
-  search: z.string().trim().max(100).optional(),
-  ...pagination,
-});
+  role: z.preprocess(
+    (v) => (v === undefined || v === '' ? undefined : (Array.isArray(v) ? v : String(v).split(',')).map((s) => String(s).trim()).filter(Boolean)),
+    z.array(z.enum(ROLES, { error: 'Choose patient, doctor or admin.' })).max(ROLES.length).optional(),
+  ),
+  status: z.enum(['active', 'suspended', 'deactivated'], { error: 'Choose active, suspended or deactivated.' }).optional(),
+  search,
+  q: search,
+  sortBy: sortBy(['createdAt', 'name', 'email']).default('createdAt'),
+  order: order.optional(),
+  ...paginationOf(100),
+}).strict().transform(withPageSize(20)).transform(({ q, ...rest }) => ({
+  ...rest, search: rest.search || q, order: rest.order ?? (rest.sortBy === 'createdAt' ? 'desc' : 'asc'),
+}));
 
 // PATCH /users/:id/status – admin suspends, reactivates or deactivates an account
 export const updateStatusBody = z.object({

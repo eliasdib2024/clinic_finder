@@ -1,9 +1,9 @@
 import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Users, Search, Ban, RotateCcw, Trash2 } from 'lucide-react';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, Select, SkeletonRows, Tabs, VerificationBadge } from '../../components/ui';
+import { Avatar, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, Pager, Select, SkeletonRows, Tabs, VerificationBadge } from '../../components/ui';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
 import { listUsers, setUserStatus, deleteUser } from '../../services/adminService';
 import { useToast } from '../../context/ToastContext';
@@ -19,10 +19,16 @@ export default function AdminUsers() {
   const role = params.get('role') || 'all';
   const status = params.get('status') || 'all';
   const [q, setQ] = useState('');
-  const dq = useDebounce(q, 250);
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const dq = useDebounce(q, 300);
   const [action, setAction] = useState(null);
-  const { data, loading, error, reload } = useAsync(() => listUsers({ role, status, q: dq }), [role, status, dq]);
-  const setParam = (k, v) => { const n = new URLSearchParams(params); if (v && v !== 'all') n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
+  // Role, status, search (name, email, phone) and the page are applied by the API – newest accounts first
+  const { data, loading, error, reload } = useAsync(() => listUsers({ role, status, q: dq, page, pageSize: 20 }), [role, status, dq, page]);
+  // Changing a filter goes back to the first page
+  const setParam = (k, v) => { const n = new URLSearchParams(params); if (v && v !== 'all' && !(k === 'page' && v === '1')) n.set(k, v); else n.delete(k); if (k !== 'page') n.delete('page'); setParams(n, { replace: true }); };
+  const firstSearch = useRef(true);
+  useEffect(() => { if (firstSearch.current) { firstSearch.current = false; return; } if (params.get('page')) setParam('page', ''); /* eslint-disable-next-line */ }, [dq]);
+  const items = data?.items ?? [];
 
   const apply = async (reason) => {
     const u = action.user;
@@ -50,17 +56,17 @@ export default function AdminUsers() {
       <div className="row wrap" style={{ '--gap': '10px' }}>
         <div className="grow" style={{ minWidth: 220, maxWidth: 420 }}><Input icon={Search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search name, email or phone')} aria-label={tx('Search users')} /></div>
         <Select aria-label={tx('Status')} value={status} onChange={(e) => setParam('status', e.target.value)} options={[{ value: 'all', label: 'Any status' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'deactivated', label: 'Deactivated' }]} style={{ width: 180 }} />
-        {data && <span className="small muted">{tx(data.length === 1 ? '{0} user' : '{0} users', { 0: data.length })}</span>}
+        {data && <span className="small muted">{tx(data.total === 1 ? '{0} user' : '{0} users', { 0: data.total })}</span>}
       </div>
-      <section className="panel panel-flush">
-        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={6} /></div> : data.length === 0 ? (
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
+        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={6} /></div> : items.length === 0 ? (
           <EmptyState icon={Users} title={tx('No users match')}>{tx('Try another search or clear the filters.')}</EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table responsive">
               <thead><tr><th>{tx('User')}</th><th>{tx('Role')}</th><th>{tx('Phone')}</th><th>{tx('Status')}</th><th>{tx('Bookings')}</th><th>{tx('Joined')}</th><th><span className="sr-only">{tx('Actions')}</span></th></tr></thead>
               <tbody>
-                {data.map((u) => (
+                {items.map((u) => (
                   <tr key={u.id}>
                     <td className="cell-main"><span className="row" style={{ '--gap': '10px' }}><Avatar name={u.name} size={34} /><span>{u.role === 'patient'
                       ? <Link to={`/admin/patients/${u.id}`} className="strong person-link" style={{ display: 'block' }} title={tx('Open {0}’s profile', { 0: u.name })}>{u.name}</Link>
@@ -89,6 +95,7 @@ export default function AdminUsers() {
           </div>
         )}
       </section>
+      <Pager pagination={data?.pagination} onChange={(n) => setParam('page', String(n))} />
       <ConfirmDialog open={action?.kind === 'suspend'} onClose={() => setAction(null)} title={tx('Suspend {0}?', {
         0: action?.user?.name
       })} confirmLabel={tx('Suspend user')}

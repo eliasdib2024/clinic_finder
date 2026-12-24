@@ -1,8 +1,8 @@
 import { tx } from '../../lib/i18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, CalendarDays, Info, CalendarRange, Search } from 'lucide-react';
-import { Avatar, Badge, Button, EmptyState, ErrorState, Input, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
+import { Avatar, Badge, Button, EmptyState, ErrorState, Input, Pager, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
 import { DateBlock, AppointmentMeta, StatusNote, AppointmentDetail } from '../../components/shared/AppointmentBits';
 import { useAppointmentActions } from '../../components/shared/useAppointmentActions';
 import { useAsync, useDebounce, useDocumentTitle } from '../../hooks';
@@ -17,30 +17,33 @@ const TABS = [
   { id: 'cancelled', label: 'Cancelled / declined' },
   { id: 'no-show', label: 'No-show' },
 ];
-const match = (tab, a) => tab === 'all' || (tab === 'cancelled' ? ['cancelled', 'declined'].includes(a.status) : a.status === tab);
+// Tab → the statuses the API filters on
+const TAB_STATUS = { all: undefined, pending: 'pending', confirmed: 'confirmed', completed: 'completed', cancelled: ['cancelled', 'declined'], 'no-show': 'no-show' };
+const tabCount = (counts, id) => (id === 'all' ? counts.all : id === 'cancelled' ? counts.byStatus.cancelled + counts.byStatus.declined : counts.byStatus[id]);
 
 export default function DoctorAppointments() {
   useDocumentTitle(tx('Appointments'));
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') || 'all';
   const date = params.get('date') || '';
+  const page = Math.max(1, Number(params.get('page')) || 1);
   const [q, setQ] = useState('');
-  const dq = useDebounce(q, 200);
+  const dq = useDebounce(q, 300);
   const [detail, setDetail] = useState(null);
-  const { data, loading, error, reload } = useAsync(() => listMyAppointments({ scope: 'all' }), []);
+  // Search, the status tab, the date, the order and the page are all handled by the API.
+  // On one day, or for pending / confirmed visits: soonest first. Otherwise: coming visits first, then past ones.
+  const soonestFirst = date || tab === 'pending' || tab === 'confirmed';
+  const { data, loading, error, reload } = useAsync(() => listMyAppointments({
+    scope: 'all', status: TAB_STATUS[tab], date: date || undefined, q: dq,
+    sortBy: soonestFirst ? 'date' : 'upcomingFirst', order: soonestFirst ? 'asc' : undefined, page, pageSize: 20,
+  }), [tab, date, dq, page]);
   const { buttons, dialogs } = useAppointmentActions(() => reload());
 
-  const setParam = (k, v) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
-  const base = useMemo(() => (data || []).filter((a) => (!date || a.date === date) && (!dq || a.patient.name.toLowerCase().includes(dq.toLowerCase()) || a.reason.toLowerCase().includes(dq.toLowerCase()))), [data, date, dq]);
-  const counts = Object.fromEntries(TABS.map((t) => [t.id, base.filter((a) => match(t.id, a)).length]));
-  const items = base.filter((a) => match(tab, a)).sort((a, b) => {
-    const k = (x) => x.date + x.time;
-    if (date || tab === 'pending' || tab === 'confirmed') return k(a).localeCompare(k(b));
-    const today = todayISO();
-    const fa = a.date >= today; const fb = b.date >= today;
-    if (fa !== fb) return fa ? -1 : 1;
-    return fa ? k(a).localeCompare(k(b)) : k(b).localeCompare(k(a));
-  });
+  // Changing the tab, the date or the search goes back to the first page
+  const setParam = (k, v) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); if (k !== 'page') n.delete('page'); setParams(n, { replace: true }); };
+  const firstSearch = useRef(true);
+  useEffect(() => { if (firstSearch.current) { firstSearch.current = false; return; } if (params.get('page')) setParam('page', ''); /* eslint-disable-next-line */ }, [dq]);
+  const items = data?.items ?? [];
 
   return (
     <div className="stack" style={{ '--gap': '20px' }}>
@@ -60,9 +63,9 @@ export default function DoctorAppointments() {
         </div>
       </div>
       {date && <p className="small muted" style={{ marginTop: -8 }}>{tx('Showing {0} ({1})', { 0: formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' }), 1: relativeDay(date) })}</p>}
-      <Tabs label={tx('Status')} value={tab} onChange={(t) => setParam('tab', t === 'all' ? '' : t)} tabs={TABS.map((t) => ({ ...t, count: data ? counts[t.id] : undefined }))} />
-      <section className="panel panel-flush" aria-live="polite">
-        {error ? <ErrorState error={error} onRetry={reload} /> : loading ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
+      <Tabs label={tx('Status')} value={tab} onChange={(t) => setParam('tab', t === 'all' ? '' : t)} tabs={TABS.map((t) => ({ ...t, count: data ? tabCount(data.counts, t.id) : undefined }))} />
+      <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
+        {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <div style={{ padding: 20 }}><SkeletonRows rows={5} /></div> : items.length === 0 ? (
           <EmptyState icon={CalendarDays} title={tx('No appointments here')}>{date ? tx(
             'Nothing on this date for the selected status. Try another day or “All dates”.'
           ) : tx('Appointments matching this status will appear here.')}</EmptyState>
@@ -87,6 +90,7 @@ export default function DoctorAppointments() {
           </article>
         ))}
       </section>
+      <Pager pagination={data?.pagination} onChange={(n) => setParam('page', n === 1 ? '' : String(n))} />
       {dialogs}
       <AppointmentDetail a={detail} open={!!detail} onClose={() => setDetail(null)} who="patient" />
     </div>

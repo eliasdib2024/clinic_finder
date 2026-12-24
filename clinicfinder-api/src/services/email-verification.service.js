@@ -30,6 +30,7 @@ const minutes = (n) => n * 60 * 1000;
 const EXPIRED = 'This code has expired. Request a new code.';
 const WRONG = 'This code is incorrect.';
 const TOO_MANY = 'Too many incorrect codes. Request a new code.';
+const CODE_ERRORS = { [EXPIRED]: 'EMAIL_VERIFICATION_CODE_EXPIRED', [WRONG]: 'EMAIL_VERIFICATION_CODE_INCORRECT', [TOO_MANY]: 'EMAIL_VERIFICATION_CODE_LOCKED' };
 
 const codeSent = () => ({
   message: 'We sent a 6-digit code to your email address.',
@@ -67,12 +68,12 @@ export async function sendFirstCode(user) {
 export async function resendCode(userId) {
   const user = await usersRepository.findForEmailVerification(userId);
   if (!user) throw notFound('User');
-  if (user.emailVerified) throw conflict('Your email address is already confirmed.');
+  if (user.emailVerified) throw conflict('EMAIL_ALREADY_VERIFIED', 'Your email address is already confirmed.');
 
   if (user.emailVerificationExpiry) {
     const issuedAt = user.emailVerificationExpiry.getTime() - minutes(rules.codeTtlMinutes);
     const waitSeconds = Math.ceil((issuedAt + rules.resendCooldownSeconds * 1000 - Date.now()) / 1000);
-    if (waitSeconds > 0) throw new HttpError(429, `Please wait ${waitSeconds} seconds before asking for a new code.`);
+    if (waitSeconds > 0) throw new HttpError(429, 'EMAIL_VERIFICATION_RESEND_TOO_SOON', `Please wait ${waitSeconds} seconds before asking for a new code.`);
   }
 
   await issueCode(user);
@@ -83,7 +84,7 @@ export async function resendCode(userId) {
 export async function verifyCode(userId, code) {
   const user = await usersRepository.findForEmailVerification(userId);
   if (!user) throw notFound('User');
-  const fail = (message) => validationFailed([{ field: 'code', message }]);
+  const fail = (message) => validationFailed(CODE_ERRORS[message], [{ field: 'code', message }]);
 
   // Already verified (double click, second tab…): answer success, nothing to do
   if (user.emailVerified) {

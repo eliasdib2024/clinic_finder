@@ -18,12 +18,16 @@ export function getStats({ days = 14 } = {}) {
 }
 
 // ---------------- verification ----------------
-export async function listDoctorsByVerification(status = 'pending') {
-  // The database decides who is in the list; the browser copy is only used to build the view
-  const ids = await adminApi.listDoctorApplications(status);
+/**
+ * One page of doctor applications: status 'pending' | 'approved' | 'rejected' | 'all', opts { q, page, pageSize }.
+ * → { items, total, pagination, counts: { all, pending, approved, rejected } }
+ */
+export async function listDoctorsByVerification(status = 'pending', opts = {}) {
+  // The database decides who is in the list and in which order; the browser copy is only used to build the view
+  const { ids, total, pagination, counts } = await adminApi.listDoctorApplications(status, opts);
   return request((db) => {
     admin(db);
-    return ids.map((id) => doctorView(db, db.doctors.find((d) => d.id === id), { withNext: false }));
+    return { items: ids.map((id) => doctorView(db, db.doctors.find((d) => d.id === id), { withNext: false })), total, pagination, counts };
   });
 }
 
@@ -44,8 +48,9 @@ export async function setVerification(doctorId, status, reason = '') {
 }
 
 // ---------------- users ----------------
-export function listUsers({ role = 'all', status = 'all', q = '' } = {}) {
-  return adminApi.listUsers({ role, status, q });
+/** One page of patients and doctors → { items, total, pagination } */
+export function listUsers({ role = 'all', status = 'all', q = '', page = 1, pageSize = 20 } = {}) {
+  return adminApi.listUsers({ role, status, q, page, pageSize });
 }
 
 /** Suspend or reactivate. Suspension cancels future bookings and ends sessions. */
@@ -113,8 +118,9 @@ function validateClinic(db, c, id, { uniqueName = true } = {}) {
   if (Object.keys(errors).length) throw new ApiError(tx('Please fix the highlighted fields.'), 422, errors);
 }
 
-export function listClinics() {
-  return adminApi.listClinics();
+/** One page of clinics: { q, governorate, pinless, page, pageSize } → { items, total, pagination, withoutLocation } */
+export function listClinics(params = {}) {
+  return adminApi.listClinics(params);
 }
 
 export async function createClinic(data) {

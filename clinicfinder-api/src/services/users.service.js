@@ -4,7 +4,8 @@ import { conflict, forbidden, notFound, validationFailed } from '../errors/http-
 import * as usersRepository from '../repositories/users.repository.js';
 import * as activity from '../repositories/activity.repository.js';
 import * as mail from './mail.service.js';
-import { toUserDto, page } from '../utils/serializers.js';
+import { toUserDto } from '../utils/serializers.js';
+import { paged } from '../utils/pagination.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { signAccessToken } from '../utils/jwt.js';
 import * as lookupsRepository from '../repositories/lookups.repository.js';
@@ -27,15 +28,15 @@ export async function changePassword(userId, { currentPassword, newPassword }, {
 
   if (!(await verifyPassword(currentPassword, user.passwordHash))) {
     log.warn({ userId }, 'change password: wrong current password');
-    throw validationFailed([{ field: 'currentPassword', message: 'Your current password is incorrect.' }]);
+    throw validationFailed('PASSWORD_CHANGE_CURRENT_INCORRECT', [{ field: 'currentPassword', message: 'Your current password is incorrect.' }]);
   }
   if (newPassword === currentPassword || (await verifyPassword(newPassword, user.passwordHash))) {
-    throw validationFailed([{ field: 'newPassword', message: 'Choose a password different from your current one.' }]);
+    throw validationFailed('PASSWORD_CHANGE_SAME_PASSWORD', [{ field: 'newPassword', message: 'Choose a password different from your current one.' }]);
   }
 
   const passwordHash = await hashPassword(newPassword);
   const done = await usersRepository.changePassword(user.id, user.passwordHash, passwordHash);
-  if (!done) throw conflict('Your password was just changed from another session. Please sign in again.');
+  if (!done) throw conflict('PASSWORD_CHANGE_CONCURRENT', 'Your password was just changed from another session. Please sign in again.');
 
   await Promise.all([
     activity.logActivity('{0} changed their password', 'user', { 0: user.fullName }),
@@ -57,7 +58,7 @@ export async function changePassword(userId, { currentPassword, newPassword }, {
 export async function list(filters, paging) {
   const { items, total } = await usersRepository.list(filters, paging);
   const counts = await usersRepository.appointmentCounts(items.map((u) => u.id));
-  return page(items.map((u) => ({ ...toUserDto(u), ...counts[u.id] })), total, paging);
+  return paged(items.map((u) => ({ ...toUserDto(u), ...counts[u.id] })), total, paging);
 }
 
 export async function getById(id) {
@@ -75,10 +76,10 @@ export async function updateMe(userId, { name, email, phone, genderId, language,
   const errors = [];
   const emailChanged = email !== undefined && email !== current.email;
   if (emailChanged && (await usersRepository.existsByEmail(email))) {
-    throw conflict('This email is already used by another account.', [{ field: 'email', message: 'This email is already used by another account.' }]);
+    throw conflict('ACCOUNT_EMAIL_TAKEN', 'This email is already used by another account.', [{ field: 'email', message: 'This email is already used by another account.' }]);
   }
   if (genderId && !(await lookupsRepository.genderExists(genderId))) errors.push({ field: 'genderId', message: 'Choose a valid option.' });
-  if (errors.length) throw validationFailed(errors);
+  if (errors.length) throw validationFailed('ACCOUNT_UNKNOWN_CHOICE', errors);
 
   const data = {};
   if (name !== undefined) data.fullName = current.role === 'doctor' ? withDoctorTitle(name) : name;
@@ -102,16 +103,16 @@ export async function updateMe(userId, { name, email, phone, genderId, language,
 }
 
 async function findOther(adminId, id) {
-  if (id === adminId) throw forbidden('You cannot change your own account here.');
+  if (id === adminId) throw forbidden('USER_CANNOT_CHANGE_SELF', 'You cannot change your own account here.');
   const user = await usersRepository.findById(id);
   if (!user) throw notFound(`User ${id}`);
-  if (user.role === 'admin') throw forbidden('Administrator accounts cannot be changed here.');
+  if (user.role === 'admin') throw forbidden('USER_ADMIN_PROTECTED', 'Administrator accounts cannot be changed here.');
   return user;
 }
 
 export async function updateStatus(adminId, id, { status, reason }) {
   const user = await findOther(adminId, id);
-  if (user.status === status) throw conflict(`This account is already ${status}.`);
+  if (user.status === status) throw conflict('USER_STATUS_UNCHANGED', `This account is already ${status}.`);
   const updated = await usersRepository.update(id, { status, statusReason: status === 'active' ? null : reason });
   // A suspended or closed account keeps no future visits: they are cancelled and the other side is told
   const cancelledAppointments = status === 'active' ? 0
@@ -142,11 +143,11 @@ export async function remove(adminId, id) {
 export async function deleteMe(userId, { password, confirmEmail }) {
   const user = await usersRepository.findForPasswordResetById(userId);
   if (!user) throw notFound('User');
-  if (user.role === 'admin') throw forbidden('Administrator accounts cannot be deleted here.');
+  if (user.role === 'admin') throw forbidden('ACCOUNT_ADMIN_PROTECTED', 'Administrator accounts cannot be deleted here.');
   const errors = [];
   if (confirmEmail !== user.email.toLowerCase()) errors.push({ field: 'confirmEmail', message: 'Email does not match.' });
   if (!(await verifyPassword(password, user.passwordHash))) errors.push({ field: 'password', message: 'Your password is incorrect.' });
-  if (errors.length) throw validationFailed(errors);
+  if (errors.length) throw validationFailed('ACCOUNT_DELETE_CONFIRMATION_FAILED', errors);
   const full = await usersRepository.findById(userId);
   const result = await erase(full, 'Cancelled — account deleted');
   await activity.logActivity('{0} deleted their account', 'user', { 0: full.fullName });
