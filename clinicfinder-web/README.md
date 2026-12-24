@@ -68,6 +68,7 @@ npm test
 * `tests/unit/schedule.test.js`: the slot engine (slot length, breaks, blocked dates, disabled days, occupied slots, the 15-minute lead time, the 21-day "next available" search, weekly capacity, schedule validation).
 * `tests/unit/validators.test.js`: Lebanese phone numbers, password policy and strength, license numbers, lifecycle transitions, allergy conflicts, RX code format.
 * `tests/unit/allergies.test.js`: the allergy rule in English, French and Arabic.
+* `tests/unit/api-messages.test.js`: every error message clinicfinder-api can send has a French and an Arabic translation. It reads the API's source from the folder next to this one (`../clinicfinder-api`, or `../api`; set `E2E_API_DIR` for another place) and is skipped when it isn't found. Add the translation to `fr.js` and `ar.js` whenever the API gets a new message.
 * `tests/unit/i18n.test.js`: translation lookups and English fallback, placeholders, translated variables, dates stored in notifications rendered in the reader's language, time/currency formats per language, and that the French and Arabic dictionaries contain the same keys with matching placeholders.
 
 ### Automated tests (browser, real API)
@@ -78,7 +79,7 @@ normal database is never touched: the script refuses any database whose name doe
 
 ```bash
 npx playwright install chromium                       # once
-# the API folder is expected next to this one (../api); otherwise set E2E_API_DIR
+# the API folder is expected next to this one (../clinicfinder-api or ../api); otherwise set E2E_API_DIR
 E2E_DATABASE_URL="postgresql://postgres:PASSWORD@localhost:5432/clinicfinder_test" npm run test:e2e
 ```
 

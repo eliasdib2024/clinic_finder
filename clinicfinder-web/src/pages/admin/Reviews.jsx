@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 // Moderation of patients' reviews: hide an abusive one (with a reason) or show it again.
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
@@ -75,7 +76,7 @@ export default function AdminReviews() {
       )}
       <ConfirmDialog open={!!hide} onClose={() => setHide(null)} title={tx('Hide this review?')} confirmLabel={tx('Hide review')}
         description={hide ? tx('It will no longer be shown on {0}’s profile nor counted in their rating. The patient is told why.', { 0: hide.doctor.name }) : ''}
-        withReason reasonLabel="Reason" reasonPlaceholder={tx('e.g. Insulting language, or shares a phone number')} minReason={5}
+        withReason reasonLabel="Reason" reasonPlaceholder={tx('e.g. Insulting language, or shares a phone number')} minReason={LIMITS.hideReason.min} maxReason={LIMITS.hideReason.max}
         onConfirm={async (reason) => { await setReviewVisibility(hide.id, { hidden: true, reason }); toast.success(tx('Review hidden')); reload(); }} />
     </div>
   );

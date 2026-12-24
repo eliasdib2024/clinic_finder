@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -26,7 +27,7 @@ function ClinicPicker({ clinics, value, onChange, error }) {
   return (
     <>
       <Field label={tx('Find your clinic')} hint={tx('{0} real clinics and hospitals across Lebanon.', { 0: clinics.length })}>
-        <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Type a name or a town')} />
+        <Input icon={Search} value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={tx('Type a name or a town')} />
       </Field>
       <Field label={tx('Clinic')} error={error} hint={tx('Location is taken from the clinic.')}>
         <Select value={value} onChange={(e) => onChange(e.target.value)} placeholder={tx('Select')} options={options} />
@@ -156,7 +157,7 @@ export default function PracticeProfile() {
               {
                 0: form.bio.length
               }
-            )}><Textarea value={form.bio} onChange={(e) => set('bio', e.target.value)} rows={5} maxLength={1200} /></Field>
+            )}><Textarea value={form.bio} onChange={(e) => set('bio', e.target.value)} rows={5} maxLength={LIMITS.bio} /></Field>
           </section>
 
           <section className="panel panel-pad stack" aria-labelledby="cl-h">
@@ -176,10 +177,10 @@ export default function PracticeProfile() {
             ) : (
               <>
                 <div className="grid grid-2" style={{ '--gap': '14px' }}>
-                  <Field label={tx('Practice name')} error={errors['practice.name']} required><Input value={form.practice.name} onChange={(e) => setPractice('name', e.target.value)} /></Field>
+                  <Field label={tx('Practice name')} error={errors['practice.name']} required><Input value={form.practice.name} maxLength={LIMITS.practiceName.max} onChange={(e) => setPractice('name', e.target.value)} /></Field>
                   <Field label={tx('Phone')} error={errors['practice.phone']}><Input type="tel" value={form.practice.phone} onChange={(e) => setPractice('phone', e.target.value)} placeholder="01 234 567" /></Field>
                 </div>
-                <Field label={tx('Street address')} error={errors['practice.address']} required><Input value={form.practice.address} onChange={(e) => setPractice('address', e.target.value)} placeholder={tx('Street, building, floor')} /></Field>
+                <Field label={tx('Street address')} error={errors['practice.address']} required><Input value={form.practice.address} maxLength={LIMITS.practiceAddress.max} onChange={(e) => setPractice('address', e.target.value)} placeholder={tx('Street, building, floor')} /></Field>
                 <div className="grid grid-2" style={{ '--gap': '14px' }}>
                   <Field label={tx('Governorate')}><Select value={form.governorate} onChange={(e) => setForm((f) => ({ ...f, governorate: e.target.value, city: '' }))} options={GOVERNORATES} /></Field>
                   <Field label={tx('City')} error={tx(errors.city)}><Select value={tx(form.city)} onChange={(e) => set('city', e.target.value)} placeholder={tx('Select')} options={citiesOf(form.governorate)} /></Field>
@@ -210,10 +211,10 @@ export default function PracticeProfile() {
                 <div className="edu-row">
                   <Input aria-label={tx('Degree {0}', {
                     0: i + 1
-                  })} value={e.degree} placeholder={tx('Degree')} onChange={(ev) => set('education', form.education.map((x, j) => (j === i ? { ...x, degree: ev.target.value } : x)))} />
+                  })} value={e.degree} maxLength={LIMITS.degree.max} placeholder={tx('Degree')} onChange={(ev) => set('education', form.education.map((x, j) => (j === i ? { ...x, degree: ev.target.value } : x)))} />
                   <Input aria-label={tx('Institution {0}', {
                     0: i + 1
-                  })} value={e.institution} placeholder={tx('Institution')} onChange={(ev) => set('education', form.education.map((x, j) => (j === i ? { ...x, institution: ev.target.value } : x)))} />
+                  })} value={e.institution} maxLength={LIMITS.institution.max} placeholder={tx('Institution')} onChange={(ev) => set('education', form.education.map((x, j) => (j === i ? { ...x, institution: ev.target.value } : x)))} />
                   <Input aria-label={tx('Year {0}', {
                     0: i + 1
                   })} value={e.year} placeholder={tx('Year')} inputMode="numeric" maxLength={4} onChange={(ev) => set('education', form.education.map((x, j) => (j === i ? { ...x, year: ev.target.value } : x)))} />
@@ -268,7 +269,7 @@ export default function PracticeProfile() {
         <div className="stack">
           <div className="banner danger"><ShieldAlert aria-hidden /><div><strong>{tx('Previous decision')}</strong>{tx(data.verification.reason)}</div></div>
           <Field label={tx('Order of Physicians license number')} required><Input value={resub.licenseNumber} onChange={(e) => setResub((r) => ({ ...r, licenseNumber: e.target.value }))} inputMode="numeric" maxLength={6} data-autofocus /></Field>
-          <Field label={tx('Note to the reviewer')} hint={tx('Optional')}><Textarea value={resub.note} onChange={(e) => setResub((r) => ({ ...r, note: e.target.value }))} rows={3} placeholder={tx('e.g. Corrected a typo in my license number.')} /></Field>
+          <Field label={tx('Note to the reviewer')} hint={tx('Optional')}><Textarea value={resub.note} maxLength={LIMITS.verificationNote} onChange={(e) => setResub((r) => ({ ...r, note: e.target.value }))} rows={3} placeholder={tx('e.g. Corrected a typo in my license number.')} /></Field>
         </div>
       </Modal>
     </div>

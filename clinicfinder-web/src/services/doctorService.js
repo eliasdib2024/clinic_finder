@@ -8,6 +8,7 @@ import { validateSchedule, BOOKING_WINDOW_DAYS } from '../lib/schedule';
 import { todayISO, diffDays, timeToMinutes } from '../lib/dates';
 import { fee as vFee, lebanesePhone, required } from '../lib/validators';
 import { citiesOf } from '../lib/constants';
+import { LIMITS, lengthError } from '../lib/limits';
 import * as profileApi from './api/profileApi';
 import * as directoryApi from './api/directoryApi';
 import * as careApi from './api/careApi';
@@ -151,13 +152,15 @@ export async function getMyDoctorProfile() {
 function practiceErrors(db, patch) {
   const errors = {};
   if ('fee' in patch && vFee(patch.fee)) errors.fee = vFee(patch.fee);
-  if ('bio' in patch && String(patch.bio).length > 1200) errors.bio = tx('Keep your biography under 1,200 characters.');
+  if ('bio' in patch && String(patch.bio ?? '').trim().length > LIMITS.bio) errors.bio = tx('Keep your biography under 1,200 characters.');
   if ('languages' in patch && !patch.languages.length) errors.languages = tx('Select at least one language.');
   if ('governorate' in patch && !citiesOf(patch.governorate).includes(patch.city)) errors.city = tx('Choose a city in the selected governorate.');
-  if ('experience' in patch && (Number(patch.experience) < 0 || Number(patch.experience) > 60)) errors.experience = tx('Enter years of experience between 0 and 60.');
+  if ('experience' in patch && (!Number.isInteger(Number(patch.experience)) || Number(patch.experience) < 0 || Number(patch.experience) > 60)) errors.experience = tx('Enter years of experience between 0 and 60.');
   if (patch.clinicId === null && patch.practice) {
     if (required(patch.practice.name)) errors['practice.name'] = tx('Practice name is required.');
+    else if (lengthError(patch.practice.name, LIMITS.practiceName)) errors['practice.name'] = lengthError(patch.practice.name, { ...LIMITS.practiceName, label: 'Practice name is required.' });
     if (required(patch.practice.address)) errors['practice.address'] = tx('Practice address is required.');
+    else if (lengthError(patch.practice.address, LIMITS.practiceAddress)) errors['practice.address'] = lengthError(patch.practice.address, { ...LIMITS.practiceAddress, label: 'Practice address is required.' });
     if (patch.practice.phone && lebanesePhone(patch.practice.phone)) errors['practice.phone'] = lebanesePhone(patch.practice.phone);
   }
   if (patch.clinicId && !db.clinics.some((c) => c.id === patch.clinicId)) errors.clinicId = tx('Select a listed clinic.');
@@ -166,6 +169,10 @@ function practiceErrors(db, patch) {
     const bad = (patch.education || []).find((e) => (e.degree || e.institution || e.year)
       && (String(e.degree || '').trim().length < 2 || String(e.institution || '').trim().length < 2 || !(Number(e.year) >= 1950 && Number(e.year) <= year)));
     if (bad) errors.education = tx('Each degree needs a name, an institution and a year between 1950 and {0}.', { 0: year });
+    else if ((patch.education || []).length > LIMITS.degrees) errors.education = tx('At most {0} degrees.', { 0: LIMITS.degrees });
+    else if ((patch.education || []).some((e) => String(e.degree || '').trim().length > LIMITS.degree.max || String(e.institution || '').trim().length > LIMITS.institution.max)) {
+      errors.education = tx('Keep each degree under {0} characters and each institution under {1}.', { 0: LIMITS.degree.max, 1: LIMITS.institution.max });
+    }
   }
   return errors;
 }
@@ -184,7 +191,12 @@ export async function updateMySchedule({ schedule, slotLength, autoConfirm, bloc
   const errs = validateSchedule(schedule);   // same checks as below first; the API checks them again
   if (Object.keys(errs).length) throw new ApiError(Object.values(errs)[0], 422, errs);
   if (!(getDb().catalog.slotLengths || []).includes(Number(slotLength))) throw new ApiError(tx('Choose a valid appointment length.'), 422);
-  const upcoming = (blockedDates || []).filter((b) => b.date >= todayISO());
+  const upcoming = (blockedDates || []).filter((b) => b.date >= todayISO());   // past days off are dropped, as the API requires
+  if (upcoming.length > LIMITS.blockedDates) throw new ApiError(tx('At most {0} days off.', { 0: LIMITS.blockedDates }), 422);
+  if (new Set(upcoming.map((b) => b.date)).size !== upcoming.length) throw new ApiError(tx('Each day off can be listed once.'), 422);
+  if (upcoming.some((b) => !/^\d{4}-\d{2}-\d{2}$/.test(b.date))) throw new ApiError(tx('Enter a valid date.'), 422);
+  if (upcoming.some((b) => String(b.note ?? '').trim().length > LIMITS.blockedNote)) throw new ApiError(tx('Keep it under {0} characters.', { 0: LIMITS.blockedNote }), 422);
+  if (typeof autoConfirm !== 'boolean') throw new ApiError(tx('Something went wrong. Please try again.'), 422);
   const { planning, clashes } = await careApi.saveMySchedule({ schedule, slotLength, autoConfirm, blockedDates: upcoming });
   return request((db) => {
     const { d } = myDoctor(db);

@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -94,7 +95,7 @@ export default function AdminUsers() {
         description={action?.user ? tx('They’ll be signed out and can’t sign in. {0}', {
           0: action.user.upcoming ? `Their ${action.user.upcoming} upcoming booking${action.user.upcoming > 1 ? 's' : ''} will be cancelled.` : 'They have no upcoming bookings.'
         }) : ''}
-        withReason minReason={5} reasonLabel={tx('Internal reason')} reasonPlaceholder={tx('e.g. Repeated no-shows, reported abuse…')} onConfirm={apply} />
+        withReason minReason={LIMITS.suspendReason.min} maxReason={LIMITS.suspendReason.max} reasonLabel={tx('Internal reason')} reasonPlaceholder={tx('e.g. Repeated no-shows, reported abuse…')} onConfirm={apply} />
       <ConfirmDialog open={action?.kind === 'reactivate'} onClose={() => setAction(null)} tone="primary" title={tx('Reactivate {0}?', {
         0: action?.user?.name
       })} confirmLabel={tx('Reactivate')}

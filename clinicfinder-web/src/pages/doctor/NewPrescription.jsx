@@ -10,6 +10,7 @@ import { createPrescription } from '../../services/prescriptionService';
 import { useToast } from '../../context/ToastContext';
 import { allergyConflicts } from '../../lib/allergies';
 import { DURATIONS } from '../../lib/constants';
+import { LIMITS, lengthError } from '../../lib/limits';
 import { useCatalog } from '../../context/CatalogContext';
 import { STATUS_LABEL } from '../../lib/lifecycle';
 import { addDays, diffDays, formatDate, formatTime, todayISO } from '../../lib/dates';
@@ -58,7 +59,10 @@ export default function NewPrescription() {
   const validate = () => {
     const e = {};
     if (!patientId) e.patientId = 'Select a patient.';
-    if (diagnosis.trim().length < 3) e.diagnosis = 'Enter the diagnosis.';
+    if (diagnosis.trim().length < LIMITS.diagnosis.min) e.diagnosis = 'Enter the diagnosis.';
+    else if (lengthError(diagnosis, LIMITS.diagnosis)) e.diagnosis = lengthError(diagnosis, LIMITS.diagnosis);
+    if (lengthError(notes, { max: LIMITS.prescriptionNotes })) e.notes = lengthError(notes, { max: LIMITS.prescriptionNotes });
+    if (followUp.enabled && lengthError(followUp.note, { max: LIMITS.followUpNote })) e.followUpNote = lengthError(followUp.note, { max: LIMITS.followUpNote });
     if (followUp.enabled) {
       if (!followUp.date) e.followUpDate = 'Choose a follow-up date.';
       else if (followUp.date <= todayISO()) e.followUpDate = 'The follow-up must be after today.';
@@ -66,12 +70,17 @@ export default function NewPrescription() {
     }
     const filled = rows.filter((r) => r.name || r.dose || r.frequency || r.duration);
     if (!filled.length) e.medications = 'Add at least one medication.';
+    else if (filled.length > LIMITS.medications) e.medications = tx('At most {0} medications.', { 0: LIMITS.medications });
     rows.forEach((r, i) => {
       if (!(r.name || r.dose || r.frequency || r.duration)) return;
       if (!r.name.trim()) e[`m${i}name`] = 'Required';
       if (!r.dose.trim()) e[`m${i}dose`] = 'Required';
       if (!r.frequency.trim()) e[`m${i}frequency`] = 'Required';
       if (!r.duration.trim()) e[`m${i}duration`] = 'Required';
+      for (const k of ['name', 'dose', 'frequency', 'duration', 'notes']) {
+        const tooLong = lengthError(r[k], { max: LIMITS.medication[k] });
+        if (tooLong && !e[`m${i}${k}`]) e[`m${i}${k}`] = tooLong;
+      }
     });
     setErrors(e);
     return !Object.keys(e).length;
@@ -141,7 +150,7 @@ export default function NewPrescription() {
       <section className="panel panel-pad stack" aria-labelledby="dx-h">
         <h2 id="dx-h" style={{ fontSize: 16 }}>{tx('Diagnosis')}</h2>
         <Field label={tx('Primary diagnosis')} required error={errors.diagnosis} hint={tx('Shown on the prescription the patient and pharmacist see. Not shown on the public verification page.')}>
-          <Input icon={Stethoscope} value={diagnosis} maxLength={200} onChange={(e) => { setDiagnosis(e.target.value); setErrors((er) => ({ ...er, diagnosis: '' })); }} placeholder={tx('e.g. Acute bacterial sinusitis')} />
+          <Input icon={Stethoscope} value={diagnosis} maxLength={LIMITS.diagnosis.max} onChange={(e) => { setDiagnosis(e.target.value); setErrors((er) => ({ ...er, diagnosis: '' })); }} placeholder={tx('e.g. Acute bacterial sinusitis')} />
         </Field>
       </section>
 
@@ -152,23 +161,24 @@ export default function NewPrescription() {
           <div key={r.key} className={`med-row ${conflicts[i].length ? 'conflict' : ''}`}>
             <Field label={tx('Medication {0}', {
               0: i + 1
-            })} error={errors[`m${i}name`]} required id={`med-${r.key}`}><Input value={r.name} maxLength={150} onChange={(e) => setRow(r.key, { name: e.target.value })} placeholder={tx('e.g. Amoxicillin 500 mg')} autoComplete="off" /></Field>
-            <Field label={tx('Dose')} error={errors[`m${i}dose`]} required><Input value={r.dose} onChange={(e) => setRow(r.key, { dose: e.target.value })} placeholder={tx('1 tablet')} /></Field>
+            })} error={errors[`m${i}name`]} required id={`med-${r.key}`}><Input value={r.name} maxLength={LIMITS.medication.name} onChange={(e) => setRow(r.key, { name: e.target.value })} placeholder={tx('e.g. Amoxicillin 500 mg')} autoComplete="off" /></Field>
+            <Field label={tx('Dose')} error={errors[`m${i}dose`]} required><Input value={r.dose} maxLength={LIMITS.medication.dose} onChange={(e) => setRow(r.key, { dose: e.target.value })} placeholder={tx('1 tablet')} /></Field>
             <Field label={tx('Frequency')} error={errors[`m${i}frequency`]} required><Select value={r.frequency} onChange={(e) => setRow(r.key, { frequency: e.target.value })} placeholder={tx('Choose')} options={frequencyOptions} /></Field>
             <Field label={tx('Duration')} error={errors[`m${i}duration`]} required><Select value={r.duration} onChange={(e) => setRow(r.key, { duration: e.target.value })} placeholder={tx('Choose')} options={DURATIONS} /></Field>
             <div style={{ paddingTop: 26 }}><Button variant="ghost" icon={Trash2} aria-label={tx('Remove medication {0}', {
               0: i + 1
             })} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} /></div>
             <div style={{ gridColumn: '1 / -1' }}>
-              <Input value={r.notes} onChange={(e) => setRow(r.key, { notes: e.target.value })} placeholder={tx('Instructions for this medication (optional), e.g. take with food')} aria-label={tx('Instructions for medication {0}', {
+              <Input value={r.notes} maxLength={LIMITS.medication.notes} onChange={(e) => setRow(r.key, { notes: e.target.value })} placeholder={tx('Instructions for this medication (optional), e.g. take with food')} aria-label={tx('Instructions for medication {0}', {
                 0: i + 1
               })} />
+              {errors[`m${i}notes`] && <p className="field-error" role="alert">{tx(errors[`m${i}notes`])}</p>}
               {conflicts[i].length > 0 && <div className="rx-alert" role="alert"><AlertTriangle size={15} />{tx('Possible allergy conflict: patient is allergic to {0}.', { 0: conflicts[i].map((x) => tx(x)).join(', ') })}</div>}
             </div>
           </div>
         ))}
         <div><Button variant="secondary" icon={Plus} onClick={() => setRows((rs) => [...rs, emptyRow()])} disabled={rows.length >= 10}>{tx('Add medication')}</Button></div>
-        <Field label={tx('General instructions')} hint={tx('Optional — lifestyle advice, tests to do.')}><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={600} placeholder={tx('e.g. Drink plenty of fluids and avoid strenuous exercise.')} /></Field>
+        <Field label={tx('General instructions')} error={errors.notes} hint={tx('Optional — lifestyle advice, tests to do.')}><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={LIMITS.prescriptionNotes} placeholder={tx('e.g. Drink plenty of fluids and avoid strenuous exercise.')} /></Field>
       </section>
 
       <section className="panel panel-pad stack" aria-labelledby="fu-h">
@@ -187,8 +197,8 @@ export default function NewPrescription() {
               <Field label={tx('Follow-up date')} required error={errors.followUpDate} hint={followUp.date ? formatDate(followUp.date) : undefined}>
                 <Input type="date" value={followUp.date} min={addDays(todayISO(), 1)} max={addDays(todayISO(), 365)} onChange={(e) => setFU({ date: e.target.value })} />
               </Field>
-              <Field label={tx('Follow-up note')} hint={tx('Optional')}>
-                <Input value={followUp.note} maxLength={300} onChange={(e) => setFU({ note: e.target.value })} placeholder={tx('e.g. Bring your blood test results')} />
+              <Field error={errors.followUpNote} label={tx('Follow-up note')} hint={tx('Optional')}>
+                <Input value={followUp.note} maxLength={LIMITS.followUpNote} onChange={(e) => setFU({ note: e.target.value })} placeholder={tx('e.g. Bring your blood test results')} />
               </Field>
             </div>
           </div>

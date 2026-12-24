@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -8,7 +9,7 @@ import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks';
 import { needsEmailVerification, afterSignupStep } from '../../routes/guards';
-import { email as vEmail, lebanesePhone, password as vPassword, confirmPassword, licenseNumber, required, validate } from '../../lib/validators';
+import { email as vEmail, lebanesePhone, password as vPassword, confirmPassword, licenseNumber, required, validate, fullName as vFullName } from '../../lib/validators';
 
 const DRAFT_KEY = 'clinicfinder_signup_draft';
 const readDraft = () => { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY)) || null; } catch { return null; } };
@@ -42,7 +43,7 @@ export default function Signup() {
   };
 
   const step1Schema = {
-    name: (x) => required(x, 'Full name') || (x.trim().length < 3 ? 'Enter your full name.' : ''),
+    name: (x) => required(x, 'Full name') || vFullName(x),
     email: vEmail, phone: (x) => lebanesePhone(x), password: vPassword,
     confirm: (x, all) => confirmPassword(all.password, x),
   };
@@ -110,7 +111,7 @@ export default function Signup() {
           <div key={step} className="stack enter-x">
             {step === 0 ? (
               <>
-                <Field label={tx('Full name')} error={errors.name} required><Input icon={UserRound} value={v.name} onChange={set('name')} autoComplete="name" placeholder={role === 'doctor' ? tx('e.g. Lina Khoury') : tx('e.g. Nadine Khalil')} /></Field>
+                <Field label={tx('Full name')} error={errors.name} required><Input icon={UserRound} value={v.name} maxLength={LIMITS.fullName.max} onChange={set('name')} autoComplete="name" placeholder={role === 'doctor' ? tx('e.g. Lina Khoury') : tx('e.g. Nadine Khalil')} /></Field>
                 <div className="grid grid-2" style={{ '--gap': '14px' }}>
                   <Field label={tx('Email')} error={errors.email} required><Input type="email" icon={Mail} value={v.email} onChange={set('email')} autoComplete="email" placeholder={tx('you@example.com')} /></Field>
                   <Field label={tx('Mobile number')} error={errors.phone} required hint={tx('Lebanese number, e.g. 03 123 456')}><Input type="tel" icon={Phone} value={v.phone} onChange={set('phone')} autoComplete="tel" placeholder="+961 …" /></Field>

@@ -28,7 +28,11 @@ export function Field({ label, hint, error, required, children, className, aside
   );
 }
 
-export const Input = forwardRef(function Input({ icon: Icon, className, trailing, ...props }, ref) {
+// Default typing limits by kind of field – the API's limits (lib/limits.js); a field can still pass its own maxLength
+const DEFAULT_MAX = { email: 255, tel: 30, url: 255, search: 100 };
+
+export const Input = forwardRef(function Input({ icon: Icon, className, trailing, ...rest }, ref) {
+  const props = { maxLength: DEFAULT_MAX[rest.type], ...rest };
   if (!Icon && !trailing) return <input ref={ref} className={cx('input', className)} {...props} />;
   return (
     <div className="input-wrap">
@@ -42,7 +46,7 @@ export const Input = forwardRef(function Input({ icon: Icon, className, trailing
 export const PasswordInput = forwardRef(function PasswordInput(props, ref) {
   const [show, setShow] = useState(false);
   return (
-    <Input ref={ref} type={show ? 'text' : 'password'} {...props}
+    <Input ref={ref} type={show ? 'text' : 'password'} maxLength={128} {...props}
       trailing={<button type="button" className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => setShow((s) => !s)} aria-label={show ? tx('Hide password') : tx('Show password')}>{show ? <EyeOff /> : <Eye />}</button>} />
   );
 });

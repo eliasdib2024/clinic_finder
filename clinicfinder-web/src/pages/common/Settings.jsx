@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { getLocale, tx } from '../../lib/i18n';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -14,7 +15,7 @@ import { updateProfile, updateHealth, updateSettings, deleteAccount } from '../.
 import { useSignOut } from '../../components/shared/SignOut';
 import { changePassword } from '../../services/authService';
 import { LANGS } from '../../lib/i18n';
-import { email as vEmail, lebanesePhone, formatLebanesePhone, password as vPassword, confirmPassword, validate } from '../../lib/validators';
+import { email as vEmail, lebanesePhone, formatLebanesePhone, password as vPassword, confirmPassword, validate, fullName as vFullName } from '../../lib/validators';
 
 /**
  * Name shown beside the avatar, rebuilt from the input on every keystroke.
@@ -69,7 +70,7 @@ function ProfileTab() {
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value })); setErrors((s) => ({ ...s, [k]: '' })); };
   const save = async (e) => {
     e.preventDefault();
-    const errs = validate(v, { name: (x) => (x.trim().length < 3 ? 'Enter your full name.' : ''), email: vEmail, phone: (x) => lebanesePhone(x) });
+    const errs = validate(v, { name: vFullName, email: vEmail, phone: (x) => lebanesePhone(x) });
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
@@ -85,7 +86,7 @@ function ProfileTab() {
     <form className="stack" onSubmit={save} noValidate style={{ maxWidth: 620 }}>
       <LiveNamePreview name={v.name} savedName={user.name} hueKey={user.name} prefix={user.role === 'doctor' ? 'Dr. ' : ''}
         meta={tx({ patient: 'Patient account · member since {0}', doctor: 'Doctor account · member since {0}', admin: 'Administrator account · member since {0}' }[user.role], { 0: new Date(user.createdAt).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' }) })} />
-      <Field label={tx('Full name')} error={errors.name} required hint={user.role === 'doctor' ? tx('“Dr.” is added automatically.') : undefined}><Input icon={UserRound} value={v.name} onChange={set('name')} autoComplete="name" /></Field>
+      <Field label={tx('Full name')} error={errors.name} required hint={user.role === 'doctor' ? tx('“Dr.” is added automatically.') : undefined}><Input icon={UserRound} value={v.name} maxLength={LIMITS.fullName.max} onChange={set('name')} autoComplete="name" /></Field>
       <div className="grid grid-2" style={{ '--gap': '14px' }}>
         <Field label={tx('Email')} error={errors.email} required><Input icon={Mail} type="email" value={v.email} onChange={set('email')} autoComplete="email" /></Field>
         <Field label={tx('Mobile number')} error={errors.phone} required><Input icon={Phone} type="tel" value={v.phone} onChange={set('phone')} autoComplete="tel" /></Field>
@@ -131,7 +132,7 @@ function HealthTab() {
       </div>
       <div className="row field-with-action">
         <Field className="grow" label={tx('Allergies')} hint={tx('Medications, foods or materials. Press Enter to add.')}>
-          <Input value={allergy} onChange={(e) => setAllergy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllergy(); } }} placeholder={tx('e.g. Penicillin')} />
+          <Input value={allergy} maxLength={LIMITS.allergy} onChange={(e) => setAllergy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllergy(); } }} placeholder={tx('e.g. Penicillin')} />
         </Field>
         <Button variant="secondary" icon={Plus} onClick={addAllergy} aria-label={tx('Add allergy')} />
       </div>
@@ -145,7 +146,7 @@ function HealthTab() {
       </div>
       <div className="grid grid-2" style={{ '--gap': '14px' }}>
         <Field label={tx('Insurance')}><Select value={v.insuranceId} onChange={set('insuranceId')} placeholder={tx('No insurance / self-pay')} options={insurers} /></Field>
-        <Field label={tx('Policy or membership number')} error={errors.insuranceNumber}><Input value={v.insuranceNumber} onChange={set('insuranceNumber')} disabled={!v.insuranceId} /></Field>
+        <Field label={tx('Policy or membership number')} error={errors.insuranceNumber}><Input value={v.insuranceNumber} maxLength={LIMITS.insuranceNumber} onChange={set('insuranceNumber')} disabled={!v.insuranceId} /></Field>
       </div>
       <Field label={tx('Emergency contact')} error={errors.emergencyContact}><Input icon={Phone} type="tel" value={v.emergencyContact} onChange={set('emergencyContact')} /></Field>
       <div><Button type="submit" loading={busy}>{tx('Save health details')}</Button></div>
@@ -270,7 +271,7 @@ function AccountTab() {
             <PasswordInput value={delForm.password} onChange={(e) => { setDelForm((f) => ({ ...f, password: e.target.value })); setDelErr({}); }} autoComplete="current-password" data-autofocus />
           </Field>
           <Field label={tx('Type {0} to confirm', { 0: user.email })} error={delErr.confirm} required>
-            <Input value={delForm.confirm} onChange={(e) => { setDelForm((f) => ({ ...f, confirm: e.target.value })); setDelErr({}); }} autoComplete="off" />
+            <Input value={delForm.confirm} maxLength={LIMITS.email} onChange={(e) => { setDelForm((f) => ({ ...f, confirm: e.target.value })); setDelErr({}); }} autoComplete="off" />
           </Field>
         </div>
       </Modal>

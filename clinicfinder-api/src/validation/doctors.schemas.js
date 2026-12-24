@@ -26,8 +26,8 @@ export const listDoctorsQuery = z.object({
 export const verificationBody = z.object({
   status: z.enum(['approved', 'rejected'], { error: 'Status must be approved or rejected.' }),
   reason: z.string().trim().max(500).optional(),
-}).strict().refine((d) => d.status !== 'rejected' || (d.reason && d.reason.length >= 5), {
-  path: ['reason'], message: 'Explain why the application is rejected (at least 5 characters).',
+}).strict().refine((d) => d.status !== 'rejected' || (d.reason && d.reason.length >= 10), {
+  path: ['reason'], message: 'Give the doctor a clear reason (at least 10 characters).',   // same as the website
 });
 
 // ---- the doctor's own practice profile ----

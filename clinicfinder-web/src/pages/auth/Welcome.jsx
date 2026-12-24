@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { afterSignupStep } from '../../routes/guards';
 import { useState } from 'react';
@@ -120,14 +121,14 @@ export default function Welcome() {
             <Select name="insuranceId" value={v.insuranceId} onChange={set('insuranceId')} placeholder={tx('No insurance / self-pay')} options={insurers} />
           </Field>
           <Field label={tx('Policy or membership number')} error={errors.insuranceNumber} required={!!v.insuranceId}>
-            <Input name="insuranceNumber" value={v.insuranceNumber} onChange={set('insuranceNumber')} disabled={!v.insuranceId} placeholder={v.insuranceId ? '' : tx('Not needed for self-pay')} />
+            <Input name="insuranceNumber" value={v.insuranceNumber} maxLength={LIMITS.insuranceNumber} onChange={set('insuranceNumber')} disabled={!v.insuranceId} placeholder={v.insuranceId ? '' : tx('Not needed for self-pay')} />
           </Field>
         </div>
 
         {/* The label must sit on the input itself (not on a wrapper) so it is announced and clickable. */}
         <div className="row field-with-action">
           <Field className="grow" label={tx('Allergies')} error={errors.allergies} required hint={tx('Medications, foods or materials. Press Enter to add.')}>
-            <Input name="allergies" icon={Droplet} value={allergy} onChange={(e) => setAllergy(e.target.value)} disabled={v.noKnownAllergies}
+            <Input name="allergies" icon={Droplet} value={allergy} maxLength={LIMITS.allergy} onChange={(e) => setAllergy(e.target.value)} disabled={v.noKnownAllergies}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllergy(); } }} placeholder={tx('e.g. Penicillin')} />
           </Field>
           <Button variant="secondary" icon={Plus} onClick={addAllergy} aria-label={tx('Add allergy')} disabled={v.noKnownAllergies || !allergy.trim()} />

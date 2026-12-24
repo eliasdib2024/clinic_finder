@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { Library, Plus, Pencil, Trash2, Check, X, Stethoscope, ShieldCheck, Languages, Pill } from 'lucide-react';
@@ -34,7 +35,7 @@ export default function AdminCatalog() {
   const groups = [...new Set((data?.medications || []).map((m) => m.allergenGroup).filter(Boolean))].sort();
   const groupInput = (value, onChange, extra = {}) => (
     <>
-      <Input value={value || ''} onChange={onChange} list="allergen-groups" placeholder={tx('Allergen group, e.g. penicillin')} aria-label={tx('Allergen group')} {...extra} />
+      <Input value={value || ''} maxLength={LIMITS.allergenGroup} onChange={onChange} list="allergen-groups" placeholder={tx('Allergen group, e.g. penicillin')} aria-label={tx('Allergen group')} {...extra} />
       <datalist id="allergen-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
     </>
   );
@@ -66,7 +67,7 @@ export default function AdminCatalog() {
                   {edit?.id === item.id ? (
                     <div className="grow stack" style={{ '--gap': '6px' }}>
                       <div className="row wrap" style={{ '--gap': '8px' }}>
-                        <div className="grow" style={{ minWidth: 160 }}><Input value={edit.name} onChange={(e) => { setEdit((x) => ({ ...x, name: e.target.value })); setEditErr(''); }} aria-label={tx('Name')} autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEdit(null); }} aria-invalid={editErr ? 'true' : undefined} /></div>
+                        <div className="grow" style={{ minWidth: 160 }}><Input value={edit.name} maxLength={LIMITS.catalogName[tab]} onChange={(e) => { setEdit((x) => ({ ...x, name: e.target.value })); setEditErr(''); }} aria-label={tx('Name')} autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEdit(null); }} aria-invalid={editErr ? 'true' : undefined} /></div>
                         {tab === 'specialties' && <Select aria-label={tx('Icon')} value={edit.icon} onChange={(e) => setEdit((x) => ({ ...x, icon: e.target.value }))} options={ICON_OPTIONS} style={{ width: 170 }} />}
                         {tab === 'medications' && <div style={{ width: 190 }}>{groupInput(edit.allergenGroup, (e) => setEdit((x) => ({ ...x, allergenGroup: e.target.value })))}</div>}
                         <Button size="sm" icon={Check} onClick={saveEdit} aria-label={tx('Save')} />
@@ -95,7 +96,7 @@ export default function AdminCatalog() {
         <aside className="stack" style={{ '--gap': '20px' }}>
           <form className="panel panel-pad stack" onSubmit={add} noValidate>
             <h2 style={{ fontSize: 16 }}>{tx(meta.addTitle)}</h2>
-            <Input value={adding.name} onChange={(e) => { setAdding((a) => ({ ...a, name: e.target.value })); setAddErr(''); }} placeholder={tx(PLACEHOLDER[tab])} aria-label={tx(meta.newName)} aria-invalid={addErr ? 'true' : undefined} />
+            <Input value={adding.name} maxLength={LIMITS.catalogName[tab]} onChange={(e) => { setAdding((a) => ({ ...a, name: e.target.value })); setAddErr(''); }} placeholder={tx(PLACEHOLDER[tab])} aria-label={tx(meta.newName)} aria-invalid={addErr ? 'true' : undefined} />
             {tab === 'specialties' && <Select aria-label={tx('Icon')} value={adding.icon} onChange={(e) => setAdding((a) => ({ ...a, icon: e.target.value }))} options={ICON_OPTIONS} />}
             {tab === 'medications' && groupInput(adding.allergenGroup, (e) => setAdding((a) => ({ ...a, allergenGroup: e.target.value })))}
             {addErr && <span className="field-error" role="alert">{addErr}</span>}

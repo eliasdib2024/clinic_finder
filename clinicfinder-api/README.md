@@ -292,6 +292,29 @@ A booking takes a PostgreSQL advisory lock per doctor and per patient, so two pe
 "Today" and "now" are Lebanon's (Asia/Beirut), whatever time zone the server runs in.
 Suspending an account (admin) or deleting it (admin, or the user from Settings) cancels its future visits and notifies the other side.
 
+## Rate limits (brute-force protection)
+
+Counted per account where a person is identified, so one person being paused never blocks another
+(the limits are off when `NODE_ENV=test`). All windows are fixed: the pause ends when the window ends.
+
+| Request | Limit | Counted per | What counts |
+|---|---|---|---|
+| `POST /auth/login` | 10 / 15 min | account (email) + network | wrong email or password only (401) |
+| `POST /auth/login` | 50 / 15 min | network (IP) | wrong email or password only – stops one password tried on many accounts |
+| `POST /patients`, `POST /doctors` (sign-up) | 10 / hour | network | accounts created |
+| `POST /auth/forgot-password` | 10 / 15 min · 5 / hour | network · email | every request |
+| `POST /auth/verify-reset-code` | 20 / 15 min | network | wrong codes |
+| `POST /auth/reset-password` | 10 / 15 min | network | failed attempts |
+| `POST /auth/verify-email` | 20 / 15 min | account | wrong codes |
+| `POST /auth/resend-verification` | 5 / hour | account | codes sent |
+| `PATCH /users/me/password` | 10 / 15 min | account | wrong current password |
+| `DELETE /users/me` | 10 / 15 min | account | wrong password |
+| `POST /prescriptions/:id/email` | 3 / 15 min · 30 / hour | prescription · doctor | emails sent |
+| `GET /prescriptions/verify/:code` | 30 / 15 min | network | codes that match nothing |
+
+A refused request answers `429` with the wait in the `RateLimit` / `RateLimit-Policy` headers. The counters live in
+the API's memory: with several API instances on AWS, use a shared store (e.g. Redis) so they count together.
+
 ## API documentation (Swagger UI)
 
 The whole API is described in **`docs/openapi.yaml`** (OpenAPI 3.1): every endpoint, its request body,
