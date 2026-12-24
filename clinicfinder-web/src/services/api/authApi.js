@@ -9,12 +9,35 @@ import { SUPPORT_EMAIL } from '../../lib/constants';
 // API messages contain the support address; the translations hold {0} in its place
 // and dates sent as @@when:…@@ / @@date:…@@ tokens become {0} too, so they are shown in the reader's language
 const DATE_TOKEN = /@@(?:when|date):[^@]+@@/;
-const txApi = (msg) => {
+// API messages with a value inside: the value becomes {0} (translated when it is a status) and the rest is looked up
+const API_PATTERNS = [
+  [/^This appointment is ([\w-]+) and can no longer change\.$/, 'This appointment is {0} and can no longer change.', true],
+  [/^This application is already (\w+)\.$/, 'This application is already {0}.', true],
+  [/^This account is already (\w+)\.$/, 'This account is already {0}.', true],
+  [/^Possible allergy conflict: the patient is allergic to (.+)\. Review the medications, or confirm to prescribe anyway\.$/,
+    'Possible allergy conflict: the patient is allergic to {0}. Review the medications, or confirm to prescribe anyway.'],
+  [/^Possible allergy conflict: patient is allergic to (.+)\.$/, 'Possible allergy conflict: patient is allergic to {0}.'],
+  [/^Some of its cities are in use \((.+)\)\. Move their doctors, clinics and patients to another city first\.$/,
+    'Some of its cities are in use ({0}). Move their doctors, clinics and patients to another city first.'],
+];
+const has = (key) => tx(key) !== key || getLang() === 'en';
+
+export const txApi = (msg) => {
   if (typeof msg !== 'string') return tx(msg);
   if (msg.includes(SUPPORT_EMAIL)) return tx(msg.split(SUPPORT_EMAIL).join('{0}'), { 0: SUPPORT_EMAIL });
   const token = DATE_TOKEN.exec(msg)?.[0];
   if (token) return tx(msg.replace(token, '{0}'), { 0: token });
-  return tx(msg.replace(/^(.+) not found$/, '$1 not found.'));   // "Appointment not found" → the app's "Appointment not found."
+  const text = msg.replace(/^(.+) not found$/, '$1 not found.');   // "Appointment not found" → the app's "Appointment not found."
+  if (has(text)) return tx(text);
+  for (const [re, key, isStatus] of API_PATTERNS) {
+    const m = re.exec(text);
+    if (m) return tx(key, { 0: isStatus ? tx(m[1]) : m[1] });
+  }
+  // Numbers inside ("Keep it under 150 characters.", "Please wait 42 seconds…") → {0}, {1}…
+  let n = 0; const nums = [];
+  const keyed = text.replace(/\d+/g, (d) => { nums.push(d); return `{${n++}}`; });
+  if (nums.length && has(keyed)) return tx(keyed, Object.fromEntries(nums.map((d, i) => [i, d])));
+  return tx(text);
 };
 
 export const translated = (err) => {

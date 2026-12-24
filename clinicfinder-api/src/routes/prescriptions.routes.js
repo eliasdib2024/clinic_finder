@@ -3,14 +3,14 @@ import * as prescriptions from '../controllers/prescriptions.controller.js';
 import { validate } from '../middleware/validate.js';
 import { authenticate, requireVerifiedEmail } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
-import { emailPrescriptionLimiter } from '../middleware/rate-limit.js';
+import { emailPrescriptionLimiter, verifyPrescriptionLimiter } from '../middleware/rate-limit.js';
 import { idParams } from '../validation/common.schemas.js';
 import { createPrescriptionBody, listPrescriptionsQuery, codeParams, emailPrescriptionBody } from '../validation/prescriptions.schemas.js';
 
 export const prescriptionsRouter = Router();
 
 // Public: anyone (a pharmacist) can check a code – before authenticate
-prescriptionsRouter.get('/verify/:code', validate({ params: codeParams }), prescriptions.verify);
+prescriptionsRouter.get('/verify/:code', verifyPrescriptionLimiter, validate({ params: codeParams }), prescriptions.verify);
 
 prescriptionsRouter.use(authenticate);
 prescriptionsRouter.get('/', authorize('patient', 'doctor', 'admin'), validate({ query: listPrescriptionsQuery }), prescriptions.list);  // R

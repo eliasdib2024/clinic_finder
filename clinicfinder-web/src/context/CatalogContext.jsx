@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { getCatalog } from '../services/catalogService';
 import { isApiConfigured } from '../services/http';
 import { tx } from '../lib/i18n';
+import { txApi } from '../services/api/authApi';
 
 const CatalogCtx = createContext(null);
 
@@ -56,7 +57,7 @@ export function CatalogProvider({ children }) {
   if (!isApiConfigured()) {
     return <Blocking title={tx('The ClinicFinder server is not configured')} body={tx('Set VITE_API_URL in the website’s .env file (for example http://localhost:3000/api/v1) and restart it.')} />;
   }
-  if (error) return <Blocking title={tx('Can’t reach the ClinicFinder server')} body={tx(error.message || 'Check that the API is running, then try again.')} onRetry={load} />;
+  if (error) return <Blocking title={tx('Can’t reach the ClinicFinder server')} body={txApi(error.message || 'Check that the API is running, then try again.')} onRetry={load} />;
   if (!value) return <Blocking title={tx('Loading…')} />;
   return <CatalogCtx.Provider value={value}>{children}</CatalogCtx.Provider>;
 }

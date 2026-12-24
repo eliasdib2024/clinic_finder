@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 // Doctor-side appointment actions with confirmations and toasts, shared by the overview and the appointments page.
 import { useState } from 'react';
@@ -58,7 +59,7 @@ export function useAppointmentActions(onChanged) {
           1: formatDay(dialog.appt.date),
           2: formatTime(dialog.appt.time)
         }) : ''}
-        withReason reasonLabel={tx('Message to the patient')} reasonPlaceholder={tx('e.g. I’m fully booked that day — please choose another slot next week.')}
+        withReason maxReason={LIMITS.statusNote} reasonLabel={tx('Message to the patient')} reasonPlaceholder={tx('e.g. I’m fully booked that day — please choose another slot next week.')}
         onConfirm={(reason) => run(dialog.appt, 'declined', reason)} />
       <ConfirmDialog open={dialog?.kind === 'noshow'} onClose={() => setDialog(null)} title={tx('Mark as no-show?')} confirmLabel={tx('Mark no-show')}
         description={dialog?.appt ? tx('{0} didn’t attend on {1} at {2}. This can’t be undone.', {
@@ -69,7 +70,7 @@ export function useAppointmentActions(onChanged) {
         onConfirm={() => run(dialog.appt, 'no-show')} />
       <ConfirmDialog open={dialog?.kind === 'cancel'} onClose={() => setDialog(null)} title={tx('Cancel this appointment?')} confirmLabel={tx('Cancel appointment')}
         description={dialog?.appt ? tx('The patient is notified and the slot is released.') : ''}
-        withReason reasonLabel={tx('Message to the patient')} reasonPlaceholder={tx('e.g. I have to travel for a conference — sorry for the inconvenience.')}
+        withReason maxReason={LIMITS.statusNote} reasonLabel={tx('Message to the patient')} reasonPlaceholder={tx('e.g. I have to travel for a conference — sorry for the inconvenience.')}
         onConfirm={(reason) => run(dialog.appt, 'cancelled', reason)} />
     </>
   );

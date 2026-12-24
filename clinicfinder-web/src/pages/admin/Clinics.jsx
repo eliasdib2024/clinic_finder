@@ -8,10 +8,11 @@ import { useToast } from '../../context/ToastContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { lebanesePhone, formatLebanesePhone } from '../../lib/validators';
 import { getCurrentPosition, inLebanon } from '../../lib/geo';
+import { LIMITS, WEB_ADDRESS_RE } from '../../lib/limits';
 
 const LeafletMap = lazy(() => import('../../components/shared/LeafletMap'));
 const MapBox = (props) => <Suspense fallback={<Skeleton h={props.height ?? 260} r={16} />}><LeafletMap {...props} /></Suspense>;
-const validUrl = (v) => !v || /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v.trim());
+const validUrl = (v) => !v || WEB_ADDRESS_RE.test(v.trim());
 
 const EMPTY = { name: '', type: '', governorate: '', city: '', address: '', phone: '', location: null, website: '', openingHours: '' };
 
@@ -56,13 +57,13 @@ function ClinicForm({ open, initial, onClose, onSaved }) {
     <Modal open={open} onClose={() => !busy && onClose()} title={initial ? tx('Edit clinic') : tx('Add a clinic')} description={initial?.doctors ? tx(initial.doctors === 1 ? '1 doctor practises here — location changes apply to them too.' : '{0} doctors practise here — location changes apply to them too.', { 0: initial.doctors }) : undefined}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>{tx('Cancel')}</Button><Button onClick={save} loading={busy}>{initial ? tx('Save changes') : tx('Create clinic')}</Button></>}>
       <form className="stack" onSubmit={save} noValidate>
-        <Field label={tx('Clinic name')} error={errors.name} required><Input value={v.name} onChange={set('name')} data-autofocus /></Field>
+        <Field label={tx('Clinic name')} error={errors.name} required><Input value={v.name} maxLength={LIMITS.clinicName.max} onChange={set('name')} data-autofocus /></Field>
         <Field label={tx('Type')} error={errors.type} required><Select value={v.type} onChange={set('type')} placeholder={tx('Choose')} options={clinicTypes.map((t) => t.name)} /></Field>
         <div className="grid grid-2" style={{ '--gap': '14px' }}>
           <Field label={tx('Governorate')} error={errors.governorate} required><Select value={v.governorate} onChange={set('governorate')} placeholder={tx('Select')} options={GOVERNORATES} /></Field>
           <Field label={tx('City')} error={tx(errors.city)} required><Select value={tx(v.city)} onChange={set('city')} placeholder={v.governorate ? tx('Select') : tx('Governorate first')} disabled={!v.governorate} options={citiesOf(v.governorate)} /></Field>
         </div>
-        <Field label={tx('Street address')} error={errors.address} required><Input value={v.address} onChange={set('address')} placeholder={tx('Street, building, floor')} /></Field>
+        <Field label={tx('Street address')} error={errors.address} required><Input value={v.address} maxLength={LIMITS.clinicAddress.max} onChange={set('address')} placeholder={tx('Street, building, floor')} /></Field>
         <Field label={tx('Phone')} error={errors.phone} required hint={tx('Lebanese landline or mobile')}><Input type="tel" value={v.phone} onChange={set('phone')} placeholder="01 234 567" /></Field>
         <div className="stack" style={{ '--gap': '8px' }}>
           <div className="row between wrap" style={{ '--gap': '8px' }}>
@@ -81,8 +82,8 @@ function ClinicForm({ open, initial, onClose, onSaved }) {
             : errors.location && <p className="field-error small" role="alert" style={{ margin: 0 }}>{tx(errors.location)}</p>}
         </div>
         <div className="grid grid-2" style={{ '--gap': '14px' }}>
-          <Field label={tx('Website')} error={tx(errors.website)}><Input type="url" value={v.website} onChange={set('website')} placeholder="https://" dir="ltr" /></Field>
-          <Field label={tx('Opening hours')} error={errors.openingHours} hint={tx('e.g. Mo-Fr 08:00-18:00; Sa 08:00-13:00 or 24/7')}><Input value={v.openingHours} onChange={set('openingHours')} dir="ltr" /></Field>
+          <Field label={tx('Website')} error={tx(errors.website)}><Input type="url" value={v.website} maxLength={LIMITS.website} onChange={set('website')} placeholder="https://" dir="ltr" /></Field>
+          <Field label={tx('Opening hours')} error={errors.openingHours} hint={tx('e.g. Mo-Fr 08:00-18:00; Sa 08:00-13:00 or 24/7')}><Input value={v.openingHours} maxLength={LIMITS.openingHours} onChange={set('openingHours')} dir="ltr" /></Field>
         </div>
         <button type="submit" hidden />
       </form>

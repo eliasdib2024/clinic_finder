@@ -143,6 +143,8 @@ for (const [name, email, specialty, city] of [['Sana Itani', 'sana', 'Pediatrics
 await visit(omar, karim, workday(3), at(10), 'pending', 'Persistent cough for two weeks');
 await visit(hiba, karim, workday(4), at(11), 'pending', 'Annual check-up');
 await visit(rana, karim, day(-20), at(9), 'completed', 'Sore throat');
+// Dr. Rami Haddad: one request the validation test opens (and never sends)
+await visit(omar, rami, workday(7), at(14), 'pending', 'Follow-up after blood tests');
 // Rana: an upcoming confirmed visit with Dr. Rami Haddad (rescheduled, then cancelled by a test)…
 await visit(rana, rami, workday(5), at(10), 'confirmed', 'Palpitations when climbing stairs');
 // …and a past visit with a prescription (Azithromycin) to open, print and verify

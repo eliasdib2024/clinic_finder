@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { id, isoDate } from './common.schemas.js';
+import { todayISO } from '../utils/time.js';
+
+// A follow-up is after today and within a year (the same rule as the website's form)
+const inAYear = () => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
+const followUpDate = isoDate
+  .refine((d) => d > todayISO(), 'The follow-up must be after today.')
+  .refine((d) => d <= inAYear(), 'Choose a follow-up within the next year.');
 
 const text = (field, max) => z.string({ error: `${field} is required.` }).trim().min(1, `${field} is required.`).max(max, `Keep it under ${max} characters.`);
 
@@ -18,7 +25,7 @@ export const createPrescriptionBody = z.object({
   diagnosis: z.string({ error: 'Enter the diagnosis.' }).trim().min(3, 'Enter the diagnosis.').max(200, 'Keep the diagnosis under 200 characters.'),
   medications: z.array(medication).min(1, 'Add at least one medication.').max(20, 'At most 20 medications.'),
   notes: z.string().trim().max(2000).optional().default(''),
-  followUp: z.object({ date: isoDate, note: z.string().trim().max(300).optional().default('') }).strict().nullish(),
+  followUp: z.object({ date: followUpDate, note: z.string().trim().max(300).optional().default('') }).strict().nullish(),
   // true when the doctor ticked "I reviewed the allergy warning and want to prescribe anyway"
   acknowledgeAllergies: z.boolean().optional().default(false),
 }).strict();

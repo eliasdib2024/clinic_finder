@@ -27,7 +27,7 @@ const dayPlan = z.object({
 // PUT /doctors/me/schedule – the whole week, slot length, auto-confirm and days off
 export const scheduleBody = z.object({
   schedule: z.object(Object.fromEntries(WEEKDAY_KEYS.map((k) => [k, dayPlan]))).strict(),
-  slotLength: z.coerce.number().refine((n) => SLOT_LENGTHS.includes(n), `Choose ${SLOT_LENGTHS.join(', ')} minutes.`),
+  slotLength: z.coerce.number().refine((n) => SLOT_LENGTHS.includes(n), 'Choose a valid appointment length.'),   // SLOT_LENGTHS in /lookups
   autoConfirm: z.boolean(),
   blockedDates: z.array(z.object({
     date: isoDate.refine((d) => d >= todayISO(), 'A day off cannot be in the past.'),

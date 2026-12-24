@@ -11,13 +11,16 @@ const common = { standardHeaders: 'draft-8', legacyHeaders: false, skip: () => c
 //    Other accounts on the same network (same Wi-Fi, same clinic) can still sign in.
 // 2. Per network: 50 failures in 15 minutes from one IP, whatever the emails → stops someone trying
 //    one password against many accounts.
+//    Only a WRONG email or password (401) counts. A refused attempt (429, while paused), a form error (422)
+//    or a suspended account (403) is not a guess, so one person being paused never uses up the network's allowance.
 const loginEmail = (req) => String(req.body?.email ?? '').trim().toLowerCase();
+const onlyWrongCredentials = { skipSuccessfulRequests: true, requestWasSuccessful: (req, res) => res.statusCode !== 401 };
 
 const loginAccountLimiter = rateLimit({
   ...common,
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  skipSuccessfulRequests: true,
+  ...onlyWrongCredentials,
   keyGenerator: (req) => `login:${ipKeyGenerator(req.ip)}:${loginEmail(req)}`,
   handler: tooMany('Too many failed sign-in attempts for this account. Please wait 15 minutes and try again.'),
 });
@@ -26,7 +29,7 @@ const loginNetworkLimiter = rateLimit({
   ...common,
   windowMs: 15 * 60 * 1000,
   limit: 50,
-  skipSuccessfulRequests: true,
+  ...onlyWrongCredentials,
   keyGenerator: (req) => `login-network:${ipKeyGenerator(req.ip)}`,
   handler: tooMany('Too many failed sign-in attempts from this network. Please wait 15 minutes and try again.'),
 });
@@ -142,3 +145,14 @@ const emailPrescriptionDoctorLimiter = rateLimit({
   handler: tooMany('Too many prescriptions emailed. Please wait an hour and try again.'),
 });
 export const emailPrescriptionLimiter = [emailPrescriptionDoctorLimiter, emailPrescriptionOneLimiter];
+
+// Public prescription check (/verify/RX-XXXX-NN): 30 codes that match nothing per 15 minutes per IP,
+// so nobody can try codes one after another to find other people's prescriptions
+export const verifyPrescriptionLimiter = rateLimit({
+  ...common,
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req, res) => res.statusCode !== 404,
+  handler: tooMany('Too many codes checked. Please wait 15 minutes and try again.'),
+});

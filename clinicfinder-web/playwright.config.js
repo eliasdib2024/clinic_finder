@@ -1,16 +1,17 @@
 import { defineConfig } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 
 // Browser tests run against the REAL API and a dedicated test database – there is no demo data any more.
 //   E2E_DATABASE_URL  a PostgreSQL database whose name ends in _test (it is emptied and refilled on every run)
-//   E2E_API_DIR       where clinicfinder-api is (default: ../api, next to this folder)
+//   E2E_API_DIR       where clinicfinder-api is (default: the folder next to this one named clinicfinder-api, else api)
 // The API is started on port 3100 with NODE_ENV=test (no rate limits) and its emails saved to a folder,
 // so the tests can read sign-up and password-reset codes. See README → "Automated tests".
 // Uses an installed Chrome if CHROME_PATH is set, otherwise Playwright's bundled Chromium
 // (run `npx playwright install chromium` once).
 const executablePath = process.env.CHROME_PATH || undefined;
-export const API_DIR = resolve(process.env.E2E_API_DIR || '../api');
+export const API_DIR = resolve(process.env.E2E_API_DIR || ['../clinicfinder-api', '../api'].find((d) => existsSync(join(d, 'src', 'server.js'))) || '../clinicfinder-api');
 export const OUTBOX = join(tmpdir(), 'clinicfinder-e2e-outbox');
 const API_PORT = 3100;
 const WEB = 'http://localhost:5179';

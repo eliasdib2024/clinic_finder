@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/limits';
 import { tx } from '../../lib/i18n';
 import { useState } from 'react';
 import { ShieldCheck, Check, X, Eye, BadgeCheck, MapPin, Mail, Phone, Clock, History } from 'lucide-react';
@@ -101,8 +102,8 @@ export default function AdminVerifications() {
         )} onConfirm={() => decide('approved')} />
       <ConfirmDialog open={action?.kind === 'reject'} onClose={() => setAction(null)} title={tx('Reject {0}?', {
         0: action?.doctor?.name
-      })} confirmLabel={tx('Reject application')} minReason={10}
-        description={tx('The doctor sees this reason and can correct their details and re-submit.')} withReason reasonLabel={tx('Reason shown to the doctor')}
+      })} confirmLabel={tx('Reject application')}
+        description={tx('The doctor sees this reason and can correct their details and re-submit.')} withReason minReason={LIMITS.rejectReason.min} maxReason={LIMITS.rejectReason.max} reasonLabel={tx('Reason shown to the doctor')}
         reasonPlaceholder={tx('e.g. The license number doesn’t match the Order of Physicians registry.')} onConfirm={(reason) => decide('rejected', reason)} />
     </div>
   );

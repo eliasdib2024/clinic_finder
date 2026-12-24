@@ -8,7 +8,16 @@ export const required = (v, label = 'This field') =>
 
 export const email = (v) => {
   if (!v || !String(v).trim()) return tx('Email is required.');
+  if (String(v).trim().length > 255) return tx('Enter a valid email address.');   // the API's limit
   return EMAIL_RE.test(String(v).trim()) ? '' : tx('Enter a valid email address.');
+};
+
+/** A person's full name: 3–100 characters, as the API requires */
+export const fullName = (v) => {
+  const n = String(v ?? '').trim().length;
+  if (n < 3) return tx('Enter your full name.');
+  if (n > 100) return tx('Name is too long.');
+  return '';
 };
 
 /** Normalise a Lebanese phone number to +961XXXXXXX(X). Returns null if invalid. */
@@ -62,6 +71,7 @@ export function passwordStrength(p = '') {
 
 export const password = (p) => {
   if (!p) return tx('Password is required.');
+  if (p.length > 128) return tx('At most 128 characters.');   // the API's limit
   const failed = PASSWORD_RULES.filter((r) => !r.test(p));
   return failed.length ? tx('Password needs: {0}.', {
     0: failed.map((r) => tx(r.label).toLowerCase()).join(', ')

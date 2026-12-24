@@ -74,8 +74,9 @@ export function Drawer({ open, ...props }) {
 /**
  * Confirmation for destructive / important actions.
  * withReason: shows a required textarea; onConfirm(reason) may return a promise.
+ * minReason / maxReason: the reason's length, the same limits as the API for that action (lib/limits.js).
  */
-export function ConfirmDialog({ open, onClose, onConfirm, title, description, confirmLabel = 'Confirm', cancelLabel = 'Keep as is', tone = 'danger', withReason, reasonLabel = 'Reason', reasonPlaceholder, minReason = 3, children }) {
+export function ConfirmDialog({ open, onClose, onConfirm, title, description, confirmLabel = 'Confirm', cancelLabel = 'Keep as is', tone = 'danger', withReason, reasonLabel = 'Reason', reasonPlaceholder, minReason = 3, maxReason = 300, children }) {
   confirmLabel = tx(confirmLabel); reasonLabel = tx(reasonLabel);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -83,6 +84,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, description, co
   const close = () => { if (!busy) { setReason(''); setErr(''); onClose(); } };
   const confirm = async () => {
     if (withReason && reason.trim().length < minReason) { setErr(tx('Please enter at least {n} characters.', { n: minReason })); return; }
+    if (withReason && reason.trim().length > maxReason) { setErr(tx('Keep it under {0} characters.', { 0: maxReason })); return; }
     setBusy(true);
     try { await onConfirm(reason.trim()); setReason(''); setErr(''); onClose(); }
     catch (e) { setErr(tx(e?.fields?.reason || e?.fields?.note || e.message || 'Something went wrong.')); }
@@ -99,7 +101,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, description, co
         {children}
         {withReason && (
           <Field label={reasonLabel} error={err} required>
-            <Textarea value={reason} onChange={(e) => { setReason(e.target.value); setErr(''); }} placeholder={reasonPlaceholder} rows={3} data-autofocus maxLength={500} />
+            <Textarea value={reason} onChange={(e) => { setReason(e.target.value); setErr(''); }} placeholder={reasonPlaceholder} rows={3} data-autofocus maxLength={maxReason} />
           </Field>
         )}
         {!withReason && err && <p className="field-error" role="alert">{err}</p>}

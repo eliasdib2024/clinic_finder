@@ -52,7 +52,7 @@ export default function PatientOverview() {
           }) : tx('You have no upcoming visits.')}</p>
         </div>
         <form className="row" style={{ '--gap': '8px', minWidth: 'min(100%, 420px)' }} onSubmit={(e) => { e.preventDefault(); navigate(`/patient/search${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`); }} role="search">
-          <div className="grow"><Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search doctors or specialties')} aria-label={tx('Search doctors')} /></div>
+          <div className="grow"><Input icon={Search} value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search doctors or specialties')} aria-label={tx('Search doctors')} /></div>
           <Button type="submit">{tx('Search')}</Button>
         </form>
       </div>

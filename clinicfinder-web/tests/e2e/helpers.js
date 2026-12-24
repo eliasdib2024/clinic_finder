@@ -9,6 +9,7 @@ const at = (name) => `${name}@test.clinicfinder.invalid`;
 export const ACCOUNTS = {
   Patient: at('rana'),          // Rana Khoury – allergic to penicillin, has visits and a prescription
   Doctor: at('karim'),          // Dr. Karim Nassar – General Practice, two pending requests
+  Rami: at('rami'),             // Dr. Rami Haddad – Cardiology, one pending request
   Admin: at('e2e.admin'),
   Nadine: at('nadine'),         // suspended by a test
   ResetMe: at('reset.me'),      // changes its password in a test
