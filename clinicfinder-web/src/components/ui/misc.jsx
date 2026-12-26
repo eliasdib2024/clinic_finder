@@ -6,6 +6,7 @@ import { cx, initials, hueFor } from '../../lib/format';
 import { STATUS_LABEL, STATUS_TONE } from '../../lib/lifecycle';
 import { passwordStrength, PASSWORD_RULES } from '../../lib/validators';
 import { useDismiss } from '../../hooks';
+import { NotFoundView, isNotFound } from '../shared/NotFoundView';
 
 export const Badge = ({ tone = 'slate', dot, icon: Icon, children, className }) => (
   <span className={cx('badge', `tone-${tone}`, dot && 'badge-dot', className)}>{Icon && <Icon aria-hidden />}{children}</span>
@@ -70,6 +71,8 @@ export function EmptyState({ icon: Icon, title, children, action }) {
 }
 
 export function ErrorState({ error, onRetry }) {
+  // "Not found" (404) is not a loading problem: show the 404 screen instead of "Try again"
+  if (isNotFound(error)) return <NotFoundView body={tx(error.message || 'The link may be outdated, or the page has moved.')} />;
   return (
     <div className="empty" role="alert">
       <div className="empty-icon" style={{ background: 'var(--rose-50)', color: 'var(--rose)' }}><X aria-hidden /></div>

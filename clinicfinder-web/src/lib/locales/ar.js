@@ -2004,4 +2004,9 @@ export default {
   "This request was not sent from the ClinicFinder website, so it was refused.": "لم يُرسَل هذا الطلب من موقع ClinicFinder، لذلك تم رفضه.",
   "Send the request body as JSON.": "أرسل محتوى الطلب بصيغة JSON.",
   "Your session could not be verified. Reload the page and try again.": "تعذّر التحقق من جلستك. أعد تحميل الصفحة وحاول مرة أخرى.",
+  // clinic picker (server pages), 404 screen
+  "Could not load the clinics. Try again.": "تعذّر تحميل العيادات. حاول مرة أخرى.",
+  "Showing {0} of {1} clinics: type a name or a town to narrow the list.": "يتم عرض {0} من أصل {1} عيادة: اكتب اسمًا أو بلدة لتضييق القائمة.",
+  "{0} clinics found.": "تم العثور على {0} عيادة.",
+  "Error 404 – Not found": "خطأ 404 – غير موجود",
 };

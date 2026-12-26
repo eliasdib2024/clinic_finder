@@ -5,3 +5,8 @@ export async function getAll(req, res) {
   res.set('Cache-Control', 'no-cache');
   res.json(await lookupsService.getAll());
 }
+
+export async function searchClinics(req, res) {
+  res.set('Cache-Control', 'no-cache');
+  res.json(await lookupsService.searchClinics(req.validatedQuery));
+}

@@ -55,6 +55,25 @@ export function tokenFrom(res) {
 /** Remember the CSRF token that goes with a sign-in token (done by login(); for sign-ups in tests) */
 export const rememberCsrf = (token, csrf) => { if (token && csrf) csrfOf.set(token, csrf); };
 
+/**
+ * A GET the way a browser revalidates its cached copy: node:http, because fetch() adds
+ * "Cache-Control: no-cache" to any request with If-None-Match, which (per HTTP) disables the 304.
+ */
+export async function revalidate(path, { token, etag } = {}) {
+  const { request } = await import('node:http');
+  return new Promise((resolve, reject) => {
+    const req = request(`${base}${path}`, {
+      headers: { Accept: 'application/json', 'If-None-Match': etag, ...(token ? { Cookie: `${COOKIE_NAME}=${token}` } : {}) },
+    }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text, headers: res.headers }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 /** call('GET', '/appointments?page=2', { token, body, headers, raw, csrf }) → { status, body, headers } */
 export async function call(method, path, { token, body, headers = {}, raw, csrf } = {}) {
   const sendCsrf = csrf === false ? null : csrf ?? (UNSAFE.has(method) ? csrfOf.get(token) : null);

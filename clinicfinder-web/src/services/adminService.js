@@ -98,11 +98,11 @@ export const updateCity = (id, data) => { const e = cityErrors(data); return e ?
 export const deleteCity = (id) => adminApi.deleteCity(id);
 
 // ---------------- clinics ----------------
-function validateClinic(db, c, id, { uniqueName = true } = {}) {
+// A duplicate name in the same city is refused by the API (409): the website no longer holds every clinic
+function validateClinic(db, c) {
   const errors = {};
   if (required(c.name) || c.name.trim().length < LIMITS.clinicName.min) errors.name = tx('Enter the clinic name (3+ characters).');
   else if (lengthError(c.name, LIMITS.clinicName)) errors.name = lengthError(c.name, LIMITS.clinicName);
-  else if (uniqueName && db.clinics.some((x) => x.id !== id && x.name.trim().toLowerCase() === c.name.trim().toLowerCase())) errors.name = tx('A clinic with this name already exists.');
   if (!(db.catalog.clinicTypes || []).some((t) => t.name === c.type)) errors.type = tx('Choose a clinic type.');
   if (!GOVERNORATES.some((g) => g.id === c.governorate)) errors.governorate = tx('Choose a governorate.');
   if (!citiesOf(c.governorate).includes(c.city)) errors.city = tx('Choose a city in this governorate.');
@@ -125,12 +125,12 @@ export function listClinics(params = {}) {
 
 export async function createClinic(data) {
   // Real places can share a name: the API refuses only the same name in the same city
-  await request((db) => validateClinic(db, data, undefined, { uniqueName: false }));
+  await request((db) => validateClinic(db, data));
   return adminApi.createClinic(data);
 }
 
 export async function updateClinic(id, data) {
-  await request((db) => validateClinic(db, data, id, { uniqueName: false }));
+  await request((db) => validateClinic(db, data));
   return adminApi.updateClinic(id, data);
 }
 

@@ -20,10 +20,10 @@ const collapseListErrors = (err) => {
   return err;
 };
 
-async function send(request) {
+async function send(request, { changed = true } = {}) {
   let user;
   try { user = await mirrorUser(await request()); } catch (err) { throw collapseListErrors(translated(err)); }
-  announceProfileChange();   // the "Complete your profile" checklist refreshes
+  if (changed) announceProfileChange();   // a save: the "Complete your profile" checklist refreshes (not after a plain read)
   return user;
 }
 
@@ -66,7 +66,7 @@ export async function deleteAccount({ password, confirmEmail }) {
 // ---- doctors ----
 
 /** Loads the practice profile from the database into the browser copy. */
-export const refreshMyDoctorProfile = () => send(() => http.get('/doctors/me'));
+export const refreshMyDoctorProfile = () => send(() => http.get('/doctors/me'), { changed: false });
 
 /** Practice profile: fee, bio, experience, video visits, clinic or own practice, languages, insurances, education. */
 export async function updateDoctorProfile(p) {

@@ -4,7 +4,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Trash2, Save, Undo2, ShieldCheck, ShieldAlert, Send, ExternalLink, Building2, Home, Search, LocateFixed, MapPin, MapPinOff } from 'lucide-react';
 import { Avatar, Badge, Button, ChipSelect, ConfirmDialog, Field, Input, Select, Switch, Textarea, Skeleton, ErrorState, VerificationBadge, Segmented, Modal } from '../../components/ui';
-import { useAsync, useDocumentTitle, useUnsavedGuard } from '../../hooks';
+import { useAsync, useDebounce, useDocumentTitle, useUnsavedGuard } from '../../hooks';
+import { searchClinics, knownClinic } from '../../services/catalogService';
 import { getMyDoctorProfile, updateMyDoctorProfile, resubmitVerification } from '../../services/doctorService';
 import { useCatalog } from '../../context/CatalogContext';
 import { useToast } from '../../context/ToastContext';
@@ -16,17 +17,33 @@ import { getCurrentPosition, inLebanon } from '../../lib/geo';
 const LeafletMap = lazy(() => import('../../components/shared/LeafletMap'));
 const MapBox = (props) => <Suspense fallback={<Skeleton h={props.height ?? 260} r={16} />}><LeafletMap {...props} /></Suspense>;
 
-/** Searchable list of the real clinics (several hundred): type to filter, then pick. */
-function ClinicPicker({ clinics, value, onChange, error }) {
+/**
+ * The clinic picker. There are several hundred real clinics, so they are NOT all loaded: each search asks the
+ * API for one page (GET /lookups/clinics?q=…), and the clinic already chosen stays in the list.
+ */
+function ClinicPicker({ value, chosen, onChange, error }) {
   const [q, setQ] = useState('');
+  const query = useDebounce(q, 300);
+  const [page, setPage] = useState({ items: [], total: null, loading: true, failed: false });
+  useEffect(() => {
+    let live = true;
+    setPage((p) => ({ ...p, loading: true, failed: false }));
+    searchClinics({ q: query, pageSize: 30 })
+      .then((r) => { if (live) setPage({ items: r.items, total: r.total, loading: false, failed: false }); })
+      .catch(() => { if (live) setPage((p) => ({ ...p, loading: false, failed: true })); });
+    return () => { live = false; };
+  }, [query]);
   const options = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const list = s ? clinics.filter((c) => c.id === value || `${c.name} ${c.city} ${c.address}`.toLowerCase().includes(s)) : clinics;
-    return [...list].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.id, label: `${c.name} — ${tx(c.city)}` }));
-  }, [clinics, q, value]);
+    const list = chosen && !page.items.some((c) => c.id === chosen.id) ? [chosen, ...page.items] : page.items;
+    return list.map((c) => ({ value: c.id, label: `${c.name} — ${tx(c.city)}` }));
+  }, [page.items, chosen]);
+  const hint = page.failed ? tx('Could not load the clinics. Try again.')
+    : page.total == null ? tx('Loading…')
+      : page.total > page.items.length ? tx('Showing {0} of {1} clinics: type a name or a town to narrow the list.', { 0: page.items.length, 1: page.total })
+        : tx('{0} clinics found.', { 0: page.total });
   return (
     <>
-      <Field label={tx('Find your clinic')} hint={tx('{0} real clinics and hospitals across Lebanon.', { 0: clinics.length })}>
+      <Field label={tx('Find your clinic')} hint={hint}>
         <Input icon={Search} value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={tx('Type a name or a town')} />
       </Field>
       <Field label={tx('Clinic')} error={error} hint={tx('Location is taken from the clinic.')}>
@@ -47,7 +64,8 @@ export default function PracticeProfile() {
   useDocumentTitle(tx('Practice profile'));
   const navigate = useNavigate();
   const toast = useToast();
-  const { languages, insurers, clinics, reload: reloadCatalog } = useCatalog();
+  const { languages, insurers } = useCatalog();
+  const [picked, setPicked] = useState(null);   // the clinic chosen in the picker (its details: name, map pin)
   const { data, loading, error, reload, setData } = useAsync(() => getMyDoctorProfile(), []);
   const [form, setForm] = useState(null);
   const [initial, setInitial] = useState('');
@@ -56,7 +74,6 @@ export default function PracticeProfile() {
   const [resubmit, setResubmit] = useState(false);
   const [resub, setResub] = useState({ licenseNumber: '', note: '' });
 
-  useEffect(() => { reloadCatalog().catch(() => {}); }, [reloadCatalog]);
   useEffect(() => { if (data) { const f = pick(data); setForm(f); setInitial(JSON.stringify(f)); setResub({ licenseNumber: data.licenseNumber, note: '' }); } }, [data]);
   const dirty = form && JSON.stringify(form) !== initial;
   const guard = useUnsavedGuard(dirty && !busy, navigate);
@@ -67,7 +84,7 @@ export default function PracticeProfile() {
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: '' })); };
   const setPractice = (k, v) => { setForm((f) => ({ ...f, practice: { ...f.practice, [k]: v } })); setErrors((e) => ({ ...e, [`practice.${k}`]: '' })); };
   const ownPractice = form.mode === 'own';
-  const chosenClinic = clinics.find((c) => c.id === form.clinicId);
+  const chosenClinic = (picked?.id === form.clinicId ? picked : null) ?? knownClinic(form.clinicId);
   const pinHere = async () => {
     try {
       const p = await getCurrentPosition();
@@ -166,7 +183,7 @@ export default function PracticeProfile() {
               options={[{ value: 'listed', label: 'Listed clinic', icon: Building2 }, { value: 'own', label: 'Own practice', icon: Home }]} />
             {!ownPractice ? (
               <>
-                <ClinicPicker clinics={clinics} value={form.clinicId} onChange={(v) => set('clinicId', v)} error={errors.clinicId} />
+                <ClinicPicker value={form.clinicId} chosen={chosenClinic} onChange={(v) => { set('clinicId', v); setPicked(knownClinic(v)); }} error={errors.clinicId} />
                 {chosenClinic?.location && (
                   <div className="practice-map">
                     <MapBox markers={[{ id: chosenClinic.id, position: chosenClinic.location, kind: 'clinic', title: chosenClinic.name, subtitle: chosenClinic.address }]}

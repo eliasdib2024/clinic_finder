@@ -130,7 +130,7 @@ function practiceErrors(db, patch) {
     else if (lengthError(patch.practice.address, LIMITS.practiceAddress)) errors['practice.address'] = lengthError(patch.practice.address, { ...LIMITS.practiceAddress, label: 'Practice address is required.' });
     if (patch.practice.phone && lebanesePhone(patch.practice.phone)) errors['practice.phone'] = lebanesePhone(patch.practice.phone);
   }
-  if (patch.clinicId && !db.clinics.some((c) => c.id === patch.clinicId)) errors.clinicId = tx('Select a listed clinic.');
+  if (patch.clinicId && !/^c\d+$/.test(patch.clinicId)) errors.clinicId = tx('Select a listed clinic.');   // the API checks it exists
   if ('education' in patch) {
     const year = new Date().getFullYear();
     const bad = (patch.education || []).find((e) => (e.degree || e.institution || e.year)

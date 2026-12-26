@@ -6,7 +6,7 @@
 import { request, newId, setToken, getToken } from '../db';
 import { publicUser } from '../serializers';
 import { defaultSchedule } from '../../lib/schedule';
-import { appSpecialtyId, appInsurerId, appGovernorateId, appGender, appClinicId, appLanguageId } from './lookups';
+import { appSpecialtyId, appInsurerId, appGovernorateId, appGender, rememberClinic, appLanguageId } from './lookups';
 
 /** The doctor's week from the API ({ schedule, slotLength, autoConfirm, blockedDates }) in the app's shape */
 export function planningFrom(planning) {
@@ -91,7 +91,7 @@ function upsertUserCopy(db, apiUser) {
       governorate: appGovernorateId(d.governorate?.name),
       city: d.city?.name ?? '',
       // Practice profile – the database is the source of truth
-      clinicId: appClinicId(d.clinic),
+      clinicId: rememberClinic(db, d.clinic),
       pin: d.location ?? null,   // own-practice map pin { latitude, longitude } (a listed clinic has its own)
       practice: { name: d.practiceName || '', address: d.practiceAddress || '', phone: d.practicePhone || '' },
       fee: d.fee,
@@ -184,7 +184,9 @@ export function mirrorPublicDoctors(items) {
       specialtyId: appSpecialtyId(p.specialty?.name),
       governorate: appGovernorateId(p.governorate?.name),
       city: p.city?.name ?? '',
-      clinicId: p.practice.kind === 'clinic' ? appClinicId({ id: p.practice.clinicId }) : null,
+      clinicId: p.practice.kind === 'clinic'
+        ? rememberClinic(db, { id: p.practice.clinicId, name: p.practice.name, address: p.practice.address, phone: p.practice.phone, type: p.practice.type }, { city: p.city, governorate: p.governorate })
+        : null,
       practice: { name: p.practice.name || '', address: p.practice.address || '', phone: p.practice.phone || '' },
       fee: p.fee, experience: p.experience ?? 0, bio: p.bio || '', videoConsult: !!p.videoConsult,
       rating: p.rating ?? 0, reviewsCount: p.reviewsCount ?? 0,

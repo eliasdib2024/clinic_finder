@@ -24,7 +24,7 @@ info:
     Search (`q`) is partial and case-insensitive; `%`, `_` and `\` are matched literally. Ties are broken by id,
     so pages never overlap.
 
-    **Ids** for cities, specialties, insurances, languages, genders and clinics come from `GET /lookups`.
+    **Ids** for cities, specialties, insurances, languages and genders come from `GET /lookups`; clinic ids from `GET /lookups/clinics`.
   contact: { name: ClinicFinder support, email: support@clinicfinder.lb }
 servers:
   - url: http://localhost:3000/api/v1
@@ -71,8 +71,36 @@ paths:
       security: []
       responses:
         "200":
-          description: Specialties, governorates with their cities, insurances, blood types, languages, genders, clinics
+          description: |
+            Specialties, governorates with their cities, insurances, blood types, languages, genders, clinic types,
+            medicines and frequencies (small lists). Clinics are NOT included: search them with GET /lookups/clinics.
+            Sent with an ETag and `Cache-Control: no-cache`: ask again with If-None-Match to get 304 when nothing changed.
           content: { application/json: { schema: { $ref: "#/components/schemas/Lookups" } } }
+        "304": { description: Not modified (the copy the client has is still current) }
+
+  /lookups/clinics:
+    get:
+      tags: [Lookups]
+      summary: One page of clinics (the doctor's "Find your clinic" picker), searched in the database
+      security: []
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Name, address or town" }
+        - { name: governorateId, in: query, schema: { type: integer } }
+        - { name: cityId, in: query, schema: { type: integer } }
+        - $ref: "#/components/parameters/Page"
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200":
+          description: The page, sorted by name
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    properties: { items: { type: array, items: { $ref: "#/components/schemas/LookupClinic" } } }
+        "304": { description: Not modified }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   # ───────────────────────────────────────────── Nearby
   /nearby/clinics:
@@ -2029,7 +2057,7 @@ components:
     # ---------- lookups
     Lookups:
       type: object
-      required: [specialties, governorates, insurances, bloodTypes, languages, genders, clinics, clinicTypes, medications, frequencies, slotLengths]
+      required: [specialties, governorates, insurances, bloodTypes, languages, genders, clinicTypes, medications, frequencies, slotLengths]
       properties:
         clinicTypes:
           type: array
@@ -2071,19 +2099,17 @@ components:
         bloodTypes: { type: array, items: { $ref: "#/components/schemas/Ref" } }
         languages: { type: array, items: { $ref: "#/components/schemas/Ref" } }
         genders: { type: array, items: { $ref: "#/components/schemas/Ref" } }
-        clinics:
-          type: array
-          items:
-            type: object
-            properties:
-              id: { type: integer }
-              name: { type: string }
-              type: { type: string, examples: [Medical center] }
-              address: { type: string }
-              phone: { type: [string, "null"] }
-              location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
-              city: { $ref: "#/components/schemas/Ref" }
-              governorate: { $ref: "#/components/schemas/Ref" }
+    LookupClinic:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        type: { type: string, examples: [Medical center] }
+        address: { type: string }
+        phone: { type: [string, "null"] }
+        location: { oneOf: [{ $ref: "#/components/schemas/Point" }, { type: "null" }] }
+        city: { $ref: "#/components/schemas/Ref" }
+        governorate: { $ref: "#/components/schemas/Ref" }
 
     # ---------- nearby
     NearbyClinics:

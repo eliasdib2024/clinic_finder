@@ -2004,4 +2004,9 @@ export default {
   "This request was not sent from the ClinicFinder website, so it was refused.": "Cette demande n’a pas été envoyée depuis le site ClinicFinder, elle a donc été refusée.",
   "Send the request body as JSON.": "Envoyez le contenu de la demande au format JSON.",
   "Your session could not be verified. Reload the page and try again.": "Votre session n’a pas pu être vérifiée. Rechargez la page et réessayez.",
+  // clinic picker (server pages), 404 screen
+  "Could not load the clinics. Try again.": "Impossible de charger les cliniques. Réessayez.",
+  "Showing {0} of {1} clinics: type a name or a town to narrow the list.": "{0} cliniques affichées sur {1} : tapez un nom ou une ville pour affiner la liste.",
+  "{0} clinics found.": "{0} cliniques trouvées.",
+  "Error 404 – Not found": "Erreur 404 – Introuvable",
 };

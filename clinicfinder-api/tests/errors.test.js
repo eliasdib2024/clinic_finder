@@ -178,7 +178,7 @@ describe('error handler (unit)', () => {
   const run = async (err, url = '/api/v1/appointments', method = 'GET') => {
     const { errorHandler } = await import('../src/middleware/error-handler.js');
     const out = {};
-    const res = { status(s) { out.status = s; return this; }, type() { return this; }, json(b) { out.body = b; return this; } };
+    const res = { status(s) { out.status = s; return this; }, set(k, v) { (out.headers ??= {})[k] = v; return this; }, type() { return this; }, json(b) { out.body = b; return this; } };
     errorHandler(err, { originalUrl: url, url, method, id: 'req-1' }, res, () => {});
     return out;
   };

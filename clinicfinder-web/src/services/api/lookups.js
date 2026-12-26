@@ -82,6 +82,27 @@ export const appClinic = (c) => ({
   source: c.source ?? (c.osmId ? 'openstreetmap' : 'admin'),
 });
 
+/** Keeps a copy of a clinic the website has seen (with a doctor, or in the picker); returns its app id */
+export function rememberClinic(db, apiClinic, fallback = {}) {
+  if (!apiClinic?.id) return null;
+  const next = appClinic({ ...fallback, ...apiClinic });
+  const i = db.clinics.findIndex((c) => c.apiId === apiClinic.id);
+  if (i >= 0) db.clinics[i] = { ...db.clinics[i], ...Object.fromEntries(Object.entries(next).filter(([, v]) => v !== '' && v != null)) };
+  else db.clinics.push(next);
+  return next.id;
+}
+
+/**
+ * One page of clinics for the doctor's picker, searched by the API (GET /lookups/clinics):
+ * { q, page, pageSize } → { items: [app clinic], total, pagination }
+ */
+export async function searchClinics({ q = '', page = 1, pageSize = 20 } = {}) {
+  const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(q.trim() && { q: q.trim() }) });
+  const res = await http.get(`/lookups/clinics?${qs}`);
+  await request((db) => { res.items.forEach((c) => rememberClinic(db, c)); });
+  return { items: res.items.map(appClinic), total: res.total, pagination: res.pagination };
+}
+
 /** App language ids ('ar', 'en'…) → API language ids */
 export async function languageIdsFor(appIds = []) {
   const { languages } = await loadLookups();
@@ -135,7 +156,8 @@ export async function syncCatalog({ fresh = false } = {}) {
     });
     setGovernorates(govs);
     db.catalog.governorates = govs;
-    db.clinics = L.clinics.map(appClinic);
+    // Clinics are not part of /lookups (several hundred): pages search them (searchClinics), and each clinic
+    // seen with a doctor is remembered in db.clinics (rememberClinic) so the doctor's cards can show it.
     // The other reference tables, as they are in the database
     db.catalog.clinicTypes = L.clinicTypes || [];                         // [{ id, name }]
     db.catalog.bloodTypes = L.bloodTypes || [];                           // [{ id, name }]

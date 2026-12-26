@@ -34,7 +34,7 @@ export function toDoctorDto(d) {
     governorate: governorateOf(d.city),
     city: ref(d.city),
     clinic: d.clinic ? {
-      id: d.clinic.id, name: d.clinic.name, address: d.clinic.address, phone: d.clinic.phone,
+      id: d.clinic.id, name: d.clinic.name, address: d.clinic.address, phone: d.clinic.phone, type: d.clinic.clinicType?.desc ?? null,
       city: ref(d.clinic.city), governorate: governorateOf(d.clinic.city), location: point(d.clinic.latitude, d.clinic.longitude),
     } : null,                                    // null = own practice (practiceName/Address/Phone below)
     practiceName: d.practiceName,

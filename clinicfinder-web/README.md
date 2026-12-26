@@ -201,6 +201,15 @@ in `src/services/api/` map the API's answers to the shapes the pages use.
   - The build (`npm run build`) adds a Content Security Policy `<meta>` tag (`vite.config.js`): scripts only from the site itself, requests only to the site and `VITE_API_URL`.
 - **Your host** should also send `frame-ancestors 'none'` (or `X-Frame-Options: DENY`) and HSTS headers. See the API README, "Browser security".
 
+## Loading data from the API
+
+- **One request per need.** Pages ask the API for what they show: one page of a list, or only the totals.
+  - Signing in loads the user, notifications and the first page's data, never a whole table.
+  - The clinic picker searches the server (`GET /lookups/clinics`), so the website never holds every clinic.
+- **Caching.** Requests use `cache: 'no-cache'`: the browser sends the ETag of its copy, the API answers `304 Not Modified` when nothing changed, and the copy is reused. Identical requests made at the same moment share one call (`src/services/http.js`).
+- **404.** An unknown address or a record that does not exist (a deleted doctor, a wrong prescription id) shows the 404 screen (`components/shared/NotFoundView.jsx`).
+  - The website's host should answer unknown files with `index.html`, which the router then shows as the 404 page.
+
 ## Localization (English, French, Arabic)
 
 Every visible string goes through `tx()` in `src/lib/i18n.js`, which uses the **English text as the key**:

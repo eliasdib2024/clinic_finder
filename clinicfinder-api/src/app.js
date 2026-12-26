@@ -10,6 +10,7 @@ import { requestId } from './middleware/request-id.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { csrfProtection } from './middleware/csrf.js';
+import { cacheControl } from './middleware/cache-control.js';
 import { apiRouter } from './routes/index.js';
 import { mountDocs } from './docs.js';
 
@@ -28,7 +29,9 @@ app.use(cors({
 app.use(compression());                    // gzip answers: /lookups carries every clinic in Lebanon
 app.use(requestId);
 app.use(httpLogger);
+app.set('etag', 'weak');                   // ETag on every answer → If-None-Match → 304 Not Modified (Express default, kept explicit)
 app.use('/api/v1', csrfProtection);        // state-changing requests: same-site origin and JSON only
+app.use('/api/v1', cacheControl);          // GET: private, no-cache (revalidate → 304); changes: no-store
 app.use(express.json({ limit: '100kb' }));
 app.get('/', (req, res) => {
   res.json({ name: 'ClinicFinder API', version: 'v1', health: '/health', docs: '/docs' });

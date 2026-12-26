@@ -264,6 +264,52 @@ Set-Cookie: __Host-cf_session=<JWT>; Path=/; HttpOnly; Secure; SameSite=Strict[;
 - **In development, always use `localhost`** for both (http://localhost:5173 and http://localhost:3000). `127.0.0.1` and `localhost` are different sites to the browser.
 - **The website's host** (CloudFront, S3, nginx…) should also send `Content-Security-Policy: frame-ancestors 'none'` (or `X-Frame-Options: DENY`) and `Strict-Transport-Security`. A `<meta>` tag cannot set these headers.
 
+## Requests and answers (status codes, lists, caching, SQL)
+
+**Status codes:** every answer uses the code that fits the result exactly. Errors always have the same JSON shape (`success: false`, `error.code`, `error.message`, `error.details`), sent as `application/problem+json`.
+
+| Code | When |
+|---|---|
+| `200` | Read or updated (the body is the data) |
+| `201` + `Location` | Created (sign-up, appointment, prescription, clinic…) |
+| `202` | Accepted for later (an emailed code) |
+| `204` | Done, nothing to send (delete, sign out) |
+| `304` | Not Modified: the client's cached copy is still current (see below) |
+| `400` | Malformed request (invalid JSON) |
+| `401` | Not signed in, or the session ended (`AUTH_*`) |
+| `403` | Wrong role, suspended account, CSRF check failed |
+| `404` | Unknown route (`ROUTE_NOT_FOUND`) or a record that does not exist (`DOCTOR_NOT_FOUND`…) |
+| `405` + `Allow` | The address exists but not with this method (`PUT /auth/me` → `Allow: GET, HEAD`) |
+| `409` | Conflict with the current state (duplicate, slot already taken…) |
+| `415` | The body is not JSON |
+| `422` | Invalid fields, query or path values, with one message per field |
+| `429` | Rate limit, with `Retry-After` |
+| `500` / `502` | Server or mail-server failure, with no internals |
+
+`tests/http.test.js` and `tests/errors.test.js` check these codes.
+
+**Lists are paged, searched, filtered and sorted by the database.**
+- The client sends `page`, `pageSize` (or `limit`), `q`, filters, `sortBy` and `order` as query parameters.
+- The database returns only that slice (`LIMIT`/`OFFSET`, or Prisma `skip`/`take`) plus the totals: `{ items, total, pagination: { page, pageSize, total, totalPages, hasNextPage, hasPreviousPage } }`.
+- `sortBy` must be one of a fixed list for each endpoint, and `pageSize` has a maximum (usually 100). Anything else gets 422.
+- The doctor's clinic picker uses `GET /lookups/clinics?q=…&page=…`. `/lookups` itself only carries the small reference lists: with 600 clinics in the database it dropped from 141 KB to 9 KB.
+- The website never downloads a whole table. Each page asks for what it shows: counts use `pageSize=1` and read `total`, and the admin's users, clinics, reviews and patients load one page when opened.
+
+**Caching (ETag → 304 Not Modified).**
+- Every GET answer has an ETag. Signed-in data is sent with `Cache-Control: private, no-cache` and `Vary: Cookie`, so the browser keeps its own copy but checks it every time with `If-None-Match`.
+- Unchanged data gets `304 Not Modified` with no body, and the browser reuses its copy. On a second visit to the admin pages every request was a 304.
+- Changed data gets `200` with the new data and a new ETag.
+- Public lists (lookups, directory, nearby clinics) set their own `Cache-Control`. Changes (`POST`/`PUT`/`PATCH`/`DELETE`) and errors are `no-store`.
+- The website sends its requests with `cache: 'no-cache'` so the browser always revalidates, and requests that two parts of a page make at the same moment share one call.
+- `src/middleware/cache-control.js` sets these headers.
+
+**Parameterized SQL.**
+- Every query goes through Prisma, which binds each value as a parameter.
+- The few raw SQL queries use Prisma's tagged templates (`` prisma.$queryRaw`… ${value}` `` and `Prisma.sql`), which also send values as parameters, never as SQL text.
+- Only `ASC`/`DESC` and sort expressions from a fixed list are inserted as SQL, and the request cannot choose anything else.
+- `%`, `_` and `\` in searches are escaped, so they match literally.
+- `tests/http.test.js` sends injection attempts (`' OR '1'='1`, `'; DROP TABLE users; --`…) to every search box. They match nothing and change nothing.
+
 ## Change password (Settings)
 
 `PATCH /users/me/password` (Bearer token) with `{ currentPassword, newPassword }` → `200 { message, token }`.

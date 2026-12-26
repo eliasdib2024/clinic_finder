@@ -3,7 +3,6 @@ import * as places from '../services/places.service.js';
 import * as people from '../services/admin-people.service.js';
 
 export async function stats(req, res) {
-  res.set('Cache-Control', 'no-store');
   res.json(await admin.stats(req.validatedQuery));
 }
 

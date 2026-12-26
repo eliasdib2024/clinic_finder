@@ -4,7 +4,7 @@ import { logger } from '../loggers/logger.js';
 
 const TITLES = {
   400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict',
-  413: 'Content Too Large', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error',
+  405: 'Method Not Allowed', 413: 'Content Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error',
   502: 'Bad Gateway', 503: 'Service Unavailable',
 };
 
@@ -50,6 +50,7 @@ export function errorHandler(err, req, res, next) {
   if (!known) logger.error({ err, requestId: req.id, code }, 'unhandled error');
   else if (status >= 500) logger.error({ err, requestId: req.id, code }, 'server error');
 
+  res.set('Cache-Control', 'no-store');   // an error is never kept in a cache
   res.status(status).type('application/problem+json').json({
     success: false,
     error: { code, message, details },

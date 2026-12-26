@@ -66,7 +66,9 @@ async function call(method, path, body, { signal, fieldMap = {}, background = fa
     res = await fetch(`${BASE}${path}`, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal,
       credentials: 'include',   // the HttpOnly sign-in cookie
-      cache: 'no-store',        // personal answers are never kept in the browser cache
+      // Revalidate every time: the browser sends If-None-Match with the ETag of its copy, the API answers
+      // 304 Not Modified when nothing changed, and the copy is reused (faster, no data sent again)
+      cache: 'no-cache',
       referrerPolicy: 'strict-origin-when-cross-origin',
     });
   } catch {
@@ -83,7 +85,7 @@ async function call(method, path, body, { signal, fieldMap = {}, background = fa
     const code = data?.error?.code ?? data?.code ?? null;
     // The page has no CSRF token yet (or an old one): fetch it once with a GET and try again
     if (code === 'CSRF_TOKEN_INVALID' && !retried) {
-      await fetch(`${BASE}/auth/me`, { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } })
+      await fetch(`${BASE}/auth/me`, { credentials: 'include', cache: 'no-cache', headers: { Accept: 'application/json' } })
         .then((r) => setCsrfToken(r.headers.get('X-CSRF-Token'))).catch(() => {});
       return call(method, path, body, { signal, fieldMap, background, retried: true });
     }
@@ -109,8 +111,20 @@ export const pageFrom = (res, map = (x) => x) => ({
   ...(res.facets && { facets: res.facets }),
 });
 
+// Several parts of a page asking for the same thing at the same moment (the layout and the page both
+// need the doctor's profile) share ONE request; each gets its own copy of the answer.
+const inFlight = new Map();
+function sharedGet(path, opts) {
+  if (opts?.signal) return call('GET', path, undefined, opts);   // cancellable: never shared
+  const key = `${path}|${opts?.background ? 'bg' : ''}`;
+  if (!inFlight.has(key)) {
+    inFlight.set(key, call('GET', path, undefined, opts).finally(() => inFlight.delete(key)));
+  }
+  return inFlight.get(key).then((data) => (data == null ? data : structuredClone(data)));
+}
+
 export const http = {
-  get: (p, o) => call('GET', p, undefined, o),
+  get: (p, o) => (o?.fieldMap ? call('GET', p, undefined, o) : sharedGet(p, o)),
   post: (p, b, o) => call('POST', p, b, o),
   put: (p, b, o) => call('PUT', p, b, o),
   patch: (p, b, o) => call('PATCH', p, b, o),
