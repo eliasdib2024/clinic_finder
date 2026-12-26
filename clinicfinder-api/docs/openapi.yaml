@@ -344,6 +344,17 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out (ends the session on the server)
+      description: |
+        The token sent with this request stops working at once (later requests get 401 AUTH_SESSION_ENDED).
+      responses:
+        "204": { description: Signed out }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   # ───────────────────────────────────────────── Email verification
   /auth/verify-email:
     post:
@@ -703,10 +714,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [message, token]
+                required: [message, csrfToken]
                 properties:
                   message: { type: string }
-                  token: { type: string, description: Replace the old token with this one. }
+                  csrfToken: { type: string, description: "A new sign-in cookie is set (Set-Cookie); send this value as X-CSRF-Token from now on." }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -1542,11 +1553,30 @@ paths:
 # ═════════════════════════════════════════════════════════ components
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: The `token` returned by sign-in or sign-up.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-cf_session
+      description: |
+        The sign-in token (JWT) is set by sign-in / sign-up in an HttpOnly; Secure; SameSite=Strict cookie
+        (`__Host-cf_session`, or `cf_session` when COOKIE_SECURE=false). It is never in a response body, and
+        "Authorization: Bearer" is not accepted. In Swagger UI simply sign in first: the browser keeps the cookie.
+
+        Each token belongs to one server-side session (claim `sid`, stored as an HMAC in users.user_session_id).
+        An account has one session: signing in again, signing out, a password reset or a suspension ends it.
+        A session that has not been used for SESSION_IDLE_TIMEOUT_MINUTES (default one day) ends too:
+        401 AUTH_SESSION_IDLE. Send `X-Activity: background` on automatic requests (polling) so they do not
+        count as activity.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: |
+        Required on every signed-in POST, PUT, PATCH and DELETE (403 CSRF_TOKEN_INVALID without it).
+        The value comes in the `csrfToken` field of the sign-in answer and in the X-CSRF-Token header of
+        every signed-in answer; it changes with each sign-in. Paste it here under "Authorize".
+        Also on every POST/PUT/PATCH/DELETE: a browser Origin other than the website (CORS_ORIGIN) or this
+        API is refused (403 CSRF_ORIGIN_REJECTED), and a body must be JSON (415 REQUEST_UNSUPPORTED_MEDIA_TYPE).
 
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
@@ -1577,7 +1607,10 @@ components:
       description: A code was emailed (the answer never reveals whether an account exists)
       content: { application/json: { schema: { $ref: "#/components/schemas/CodeSent" } } }
     Unauthorized:
-      description: Missing, invalid or expired token – or wrong email/password at sign-in
+      description: |
+        Missing, invalid or expired token – or wrong email/password at sign-in. Session codes:
+        AUTH_SESSION_IDLE (a day without activity), AUTH_SESSION_REPLACED (signed in on another device),
+        AUTH_SESSION_ENDED (signed out), AUTH_SESSION_REVOKED (password changed).
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Forbidden:
       description: Wrong role, or the account is suspended/deactivated
@@ -1682,10 +1715,11 @@ components:
     # ---------- users
     Session:
       type: object
-      required: [token, user]
+      required: [user, csrfToken]
+      description: The sign-in token itself is in the Set-Cookie header (HttpOnly), never in the body.
       properties:
-        token: { type: string, description: "Send as Authorization: Bearer <token>" }
         user: { $ref: "#/components/schemas/User" }
+        csrfToken: { type: string, description: "Send as X-CSRF-Token on POST, PUT, PATCH and DELETE" }
     User:
       type: object
       required: [id, role, name, email, phone, status, emailVerified, language, notifications, createdAt]
@@ -2476,6 +2510,8 @@ components:
         icon: { type: string, maxLength: 50, description: Specialties only (a lucide icon name) }
         allergenGroup: { type: string, maxLength: 100, description: "Medications only: the allergen group (stored lowercase); empty = none" }
 
-# Every operation needs a token unless it says `security: []`
+# Every operation needs the sign-in cookie unless it says `security: []`
+# (POST/PUT/PATCH/DELETE also need the X-CSRF-Token header)
 security:
-  - bearerAuth: []
+  - cookieAuth: []
+    csrfToken: []

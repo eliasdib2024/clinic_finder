@@ -1,33 +1,72 @@
 import { HttpError, unauthorized, forbidden } from '../errors/http-error.js';
 import { config } from '../config/env.js';
 import { verifyAccessToken, passwordVersion } from '../utils/jwt.js';
+import { sessionMatches, isIdle, TOUCH_EVERY_MS } from '../utils/session.js';
+import { logger } from '../loggers/logger.js';
 import * as usersRepository from '../repositories/users.repository.js';
+import { readSessionCookie, clearSessionCookie, csrfMatches, csrfTokenFor, CSRF_HEADER } from '../utils/auth-cookie.js';
+import { isUnsafe } from './csrf.js';
 
-// Requires "Authorization: Bearer <token>". On success: req.user = { id, role }.
+// Requires the HttpOnly sign-in cookie (utils/auth-cookie.js). On success: req.user = { id, role, … }.
+// There is no "Authorization: Bearer" alternative: a token that JavaScript could hold is a token XSS could steal.
 // The account is re-checked on every request, so a suspended user is locked out immediately
 // even though their token has not expired yet. The same check signs out every session
 // once the password has been changed or reset (the token's `pwv` no longer matches).
+//
+// Server-side session (utils/session.js): the token's `sid` must be the account's current session,
+// and that session must have been used within SESSION_IDLE_TIMEOUT_MINUTES (default one day).
+// Each request counts as activity, except those marked "X-Activity: background" (the website's
+// automatic notification check), so an open but unused tab is still signed out after a day.
+//
+// CSRF: POST/PUT/PATCH/DELETE must also send X-CSRF-Token, the value this middleware puts in the
+// X-CSRF-Token header of every signed-in answer (bound to the session: another site cannot know it).
+// When the session cannot be used any more, the cookie is removed from the browser too.
 export async function authenticate(req, res, next) {
-  const [scheme, token] = (req.get('Authorization') ?? '').split(' ');
-  if (scheme !== 'Bearer' || !token) return next(unauthorized('AUTH_TOKEN_MISSING', 'Please sign in to continue.'));
+  const token = readSessionCookie(req);
+  if (!token) return next(unauthorized('AUTH_TOKEN_MISSING', 'Please sign in to continue.'));
+  const fail = (err) => { clearSessionCookie(res); next(err); };
 
   let payload;
   try {
     payload = verifyAccessToken(token);
   } catch (err) {
-    return next(err.name === 'TokenExpiredError'
+    return fail(err.name === 'TokenExpiredError'
       ? unauthorized('AUTH_TOKEN_EXPIRED', 'Your session has expired. Please sign in again.')
       : unauthorized('AUTH_TOKEN_INVALID', 'Invalid sign-in token. Please sign in again.'));
   }
 
   const account = await usersRepository.findAuthState(Number(payload.sub));
-  if (!account) return next(unauthorized('AUTH_ACCOUNT_NOT_FOUND', 'This account no longer exists.'));
+  if (!account) return fail(unauthorized('AUTH_ACCOUNT_NOT_FOUND', 'This account no longer exists.'));
   if (payload.pwv !== passwordVersion(account.passwordHash)) {
-    return next(unauthorized('AUTH_SESSION_REVOKED', 'Your password was changed. Please sign in again.'));
+    return fail(unauthorized('AUTH_SESSION_REVOKED', 'Your password was changed. Please sign in again.'));
   }
-  if (account.status !== 'active') return next(forbidden('AUTH_ACCOUNT_INACTIVE', `This account is not active. Contact ${config.supportEmail}.`));
+  if (account.status !== 'active') return fail(forbidden('AUTH_ACCOUNT_INACTIVE', `This account is not active. Contact ${config.supportEmail}.`));
 
-  req.user = { id: account.id, role: account.role, emailVerified: account.emailVerified, remember: Boolean(payload.rem) };
+  if (!account.sessionId) {
+    return fail(unauthorized('AUTH_SESSION_ENDED', 'You have been signed out. Please sign in again.'));
+  }
+  if (!sessionMatches(payload.sid, account.sessionId)) {
+    return fail(unauthorized('AUTH_SESSION_REPLACED', 'Your account was signed in on another device, so you were signed out here. Please sign in again.'));
+  }
+  const hash = account.sessionId;
+  if (isIdle(account.sessionLastSeenAt)) {
+    await usersRepository.endSession(account.id, hash);
+    return fail(unauthorized('AUTH_SESSION_IDLE', 'You were signed out after a day without activity. Please sign in again.'));
+  }
+  if (isUnsafe(req.method) && !csrfMatches(payload.sid, req.get(CSRF_HEADER))) {
+    req.log?.warn({ userId: account.id, path: req.originalUrl }, 'request without a valid CSRF token refused');
+    return next(forbidden('CSRF_TOKEN_INVALID', 'Your session could not be verified. Reload the page and try again.'));
+  }
+  const background = req.get('X-Activity') === 'background';
+  if (!background && Date.now() - account.sessionLastSeenAt.getTime() > TOUCH_EVERY_MS) {
+    usersRepository.touchSession(account.id, hash).catch((err) => logger.warn({ err, userId: account.id }, 'could not record session activity'));
+  }
+
+  res.set(CSRF_HEADER, csrfTokenFor(payload.sid));   // the website keeps it in memory and sends it back
+
+  req.user = {
+    id: account.id, role: account.role, emailVerified: account.emailVerified, remember: Boolean(payload.rem), sessionHash: hash,
+  };
   next();
 }
 

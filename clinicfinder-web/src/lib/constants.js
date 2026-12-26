@@ -39,4 +39,7 @@ export const WEEKDAYS = [
 ];
 
 // Prescription durations offered in the form (kept in the code – no table)
+// Signed out after one day without activity (the API's SESSION_IDLE_TIMEOUT_MINUTES, 1440 by default)
+export const SESSION_IDLE_MS = 24 * 60 * 60 * 1000;
+
 export const DURATIONS = ['3 days', '5 days', '7 days', '10 days', '14 days', '1 month', '3 months', 'Ongoing'];

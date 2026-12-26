@@ -5,7 +5,7 @@
 // Keep it true to what the product does. Have a Lebanese lawyer review it before the site goes public,
 // and change UPDATED whenever the text changes.
 
-export const UPDATED = '2026-12-20';
+export const UPDATED = '2026-12-27';
 
 const terms = {
   en: {
@@ -251,7 +251,7 @@ const privacy = {
         'You can see and correct your information in Settings at any time, change which notifications you receive, and delete your account. You can also ask us, at {email}, for a copy of your data, a correction, or to stop a use you object to. We answer within 30 days.',
       ] },
       { id: 'storage-browser', title: 'Cookies and browser storage', body: [
-        'We do not use advertising or tracking cookies. Your browser stores your sign-in token, your language and, during a search, your chosen location, so the site works. Signing out removes the sign-in token.',
+        'We do not use advertising, analytics or tracking cookies. When you sign in, we set one secure sign-in cookie. Only our server can read it: the website’s own code cannot, and it is never sent from other websites. Without “Keep me signed in on this device” it is removed when you close your browser; with it, it lasts up to 30 days. Signing out, or one day without using your account, ends it. Your browser also remembers your language and, during a search, your chosen location, so the site works. This cookie is needed to keep you signed in, so it does not ask for consent.',
       ] },
       { id: 'children', title: 'Children', body: [
         'Accounts are for adults. A parent or guardian manages bookings for a child and is responsible for the information they share about them.',
@@ -310,7 +310,7 @@ const privacy = {
         'Vous pouvez consulter et corriger vos informations dans les Paramètres à tout moment, choisir vos notifications et supprimer votre compte. Vous pouvez aussi nous demander, à {email}, une copie de vos données, une rectification ou l’arrêt d’un usage auquel vous vous opposez. Nous répondons sous 30 jours.',
       ] },
       { id: 'storage-browser', title: 'Cookies et stockage du navigateur', body: [
-        'Nous n’utilisons pas de cookies publicitaires ni de suivi. Votre navigateur conserve votre jeton de connexion, votre langue et, pendant une recherche, la position choisie, pour que le site fonctionne. La déconnexion supprime le jeton.',
+        'Nous n’utilisons pas de cookies publicitaires, de mesure d’audience ni de suivi. Lorsque vous vous connectez, nous déposons un seul cookie de connexion sécurisé. Seul notre serveur peut le lire : le code du site lui-même ne le peut pas, et il n’est jamais envoyé depuis d’autres sites. Sans « Rester connecté sur cet appareil », il est supprimé à la fermeture du navigateur ; avec cette option, il dure jusqu’à 30 jours. La déconnexion, ou une journée sans utiliser votre compte, y met fin. Votre navigateur retient aussi votre langue et, pendant une recherche, la position choisie, pour que le site fonctionne. Ce cookie est nécessaire pour rester connecté : il ne demande donc pas de consentement.',
       ] },
       { id: 'children', title: 'Enfants', body: [
         'Les comptes sont réservés aux adultes. Un parent ou tuteur gère les rendez-vous d’un enfant et est responsable des informations qu’il partage à son sujet.',
@@ -369,7 +369,7 @@ const privacy = {
         'يمكنك الاطلاع على معلوماتك وتصحيحها في الإعدادات في أي وقت، واختيار الإشعارات، وحذف حسابك. ويمكنك أيضًا أن تطلب منّا على {email} نسخة من بياناتك أو تصحيحها أو وقف استخدام تعترض عليه. نجيب خلال 30 يومًا.',
       ] },
       { id: 'storage-browser', title: 'ملفات تعريف الارتباط وتخزين المتصفّح', body: [
-        'لا نستخدم ملفات تعريف ارتباط إعلانية أو للتتبّع. يحفظ متصفّحك رمز تسجيل الدخول ولغتك، وأثناء البحث الموقع الذي اخترته، ليعمل الموقع. ويحذف تسجيل الخروج رمز الدخول.',
+        'لا نستخدم ملفات تعريف ارتباط إعلانية أو لقياس الزيارات أو للتتبّع. عند تسجيل الدخول نضع ملف تعريف ارتباط آمنًا واحدًا لتسجيل الدخول، لا يقرؤه إلا خادمنا: لا يستطيع كود الموقع نفسه قراءته، ولا يُرسَل أبدًا من مواقع أخرى. من دون «ابقَ مسجّلًا على هذا الجهاز» يُحذف عند إغلاق المتصفّح، ومعه يبقى حتى 30 يومًا. وينتهي عند تسجيل الخروج أو بعد يوم من عدم استخدام حسابك. ويحفظ متصفّحك أيضًا لغتك، وأثناء البحث الموقع الذي اخترته، ليعمل الموقع. هذا الملف ضروري لإبقائك متصلًا، لذلك لا يطلب موافقتك.',
       ] },
       { id: 'children', title: 'الأطفال', body: [
         'الحسابات مخصّصة للبالغين. يدير الوالد أو الوصي مواعيد الطفل ويكون مسؤولًا عن المعلومات التي يشاركها عنه.',

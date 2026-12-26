@@ -13,7 +13,7 @@ export function mountDocs(app) {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
     customSiteTitle: 'ClinicFinder API docs',
     swaggerOptions: {
-      persistAuthorization: true,   // keep the pasted token after a page reload
+      persistAuthorization: true,   // keep the pasted X-CSRF-Token after a page reload (the sign-in cookie is HttpOnly)
       displayRequestDuration: true,
       tryItOutEnabled: true,
     },

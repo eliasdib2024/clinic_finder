@@ -126,6 +126,9 @@ await patient('Reset Tester', 'reset.me');                                      
 const lea = await patient('Lea Martin', 'lang.patient');
 await patient('Layout English', 'layout.en');
 await patient('Layout Arabic', 'layout.ar');
+// The sign-in session tests sign these in and out, so no other test loses its session
+await patient('Session Tester', 'session.patient');
+await patient('Session Browser', 'session.web');
 await prisma.user.create({ data: { fullName: 'E2E Admin Arabic', email: `admin.ar${DOMAIN}`, phone: phone(), passwordHash, role: 'admin', status: 'active', emailVerified: true, emailVerifiedAt: new Date() } });
 
 // Approved doctors

@@ -4,6 +4,8 @@ import * as api from './api/authApi';
 
 export const login = ({ email, password, remember = false }) => api.login({ email, password, remember });
 export const logout = () => api.logout();
+/** The server ended the session (see SESSION_ENDED_EVENT in services/http.js). */
+export const sessionEnded = () => api.sessionEnded();
 
 /** Current session user, or null. */
 export const me = () => api.me();

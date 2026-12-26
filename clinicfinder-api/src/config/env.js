@@ -8,7 +8,11 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().startsWith('postgresql://', 'must start with postgresql://'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN: z.string().default('http://localhost:5173')
+    .refine((v) => !v.split(',').some((o) => o.trim() === '*'), 'must list the website addresses: "*" is not allowed with sign-in cookies'),
+  // The sign-in cookie is sent over HTTPS only (Secure). Browsers also accept it on http://localhost.
+  // Set false ONLY for a local test over plain http on another host name – never in production.
+  COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   // How many proxies (load balancers) sit in front of the API. 0 = none: X-Forwarded-For is ignored.
   // Set 1 only on AWS behind the load balancer, so rate limits see the real client IP.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
@@ -21,6 +25,8 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
   JWT_EXPIRES_IN: z.string().default('1d'),
   JWT_REMEMBER_EXPIRES_IN: z.string().default('30d'),
+  // Sign-in session: signed out after this many minutes without any request from the user (1440 = one day)
+  SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(43200).default(1440),
 
   // First administrator, created by the seed script (npm run db:seed)
   ADMIN_NAME: z.string().default('ClinicFinder Admin'),
@@ -83,6 +89,12 @@ export const config = Object.freeze({
   corsOrigins: env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
   password: { rounds: env.BCRYPT_ROUNDS, pepper: env.PASSWORD_PEPPER },
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN, rememberExpiresIn: env.JWT_REMEMBER_EXPIRES_IN },
+  session: { idleTimeoutMs: env.SESSION_IDLE_TIMEOUT_MINUTES * 60_000 },
+  // "__Host-" makes the browser refuse the cookie unless it is Secure, for this host only, on path "/"
+  cookie: {
+    secure: env.NODE_ENV === 'production' ? true : env.COOKIE_SECURE,
+    name: env.NODE_ENV === 'production' || env.COOKIE_SECURE ? '__Host-cf_session' : 'cf_session',
+  },
   admin: { name: env.ADMIN_NAME, email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD, phone: env.ADMIN_PHONE },
   appUrl: env.APP_URL.replace(/\/$/, ''),
   supportEmail: env.SUPPORT_EMAIL,

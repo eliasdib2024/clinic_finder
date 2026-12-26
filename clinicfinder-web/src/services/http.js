@@ -1,5 +1,8 @@
 // Fetch wrapper for the real REST backend (clinicfinder-api).
-// • Sends the sign-in token as "Authorization: Bearer <token>".
+// • Sign-in: the API keeps the token in an HttpOnly; Secure; SameSite=Strict cookie that JavaScript can
+//   neither read nor send by hand – every request just includes the browser's cookies (credentials).
+//   Nothing secret is kept in localStorage / sessionStorage, so an injected script has no token to steal.
+// • CSRF: the API's X-CSRF-Token answer header is kept in memory and sent back on POST/PUT/PATCH/DELETE.
 // • Turns the API's error format into an ApiError the forms already understand:
 //     { success: false, error: { code, message, details: [{ field, message }] } }
 //       →  ApiError(message, status, { field: message }, code)
@@ -7,44 +10,69 @@
 import { ApiError } from './db';
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-const API_TOKEN_KEY = 'clinicfinder_api_token';
+// Not a secret: only remembers that this browser has signed in, so guests don't call /auth/me on every
+// visit and other tabs notice a sign-out. The real proof of sign-in is the HttpOnly cookie.
+const SIGNED_IN_KEY = 'clinicfinder_signed_in';
 
 export const isApiConfigured = () => Boolean(BASE);
 
-// ---- sign-in token: localStorage when "keep me signed in", otherwise sessionStorage (cleared with the tab)
-export function getApiToken() {
-  try { return localStorage.getItem(API_TOKEN_KEY) || sessionStorage.getItem(API_TOKEN_KEY); } catch { return null; }
-}
-export function setApiToken(token, remember = true) {
-  try {
-    localStorage.removeItem(API_TOKEN_KEY);
-    sessionStorage.removeItem(API_TOKEN_KEY);
-    if (token) (remember ? localStorage : sessionStorage).setItem(API_TOKEN_KEY, token);
-  } catch { /* storage unavailable */ }
-}
+// ---- CSRF token: in memory only (each tab gets it again from its first signed-in answer)
+let csrfToken = null;
+export const setCsrfToken = (t) => { if (t) csrfToken = t; };
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/** Swaps in a new token (e.g. after a password change) without changing "keep me signed in". */
-export function replaceApiToken(token) {
-  let remembered = true;
-  try { remembered = Boolean(localStorage.getItem(API_TOKEN_KEY)) || !sessionStorage.getItem(API_TOKEN_KEY); } catch { /* storage unavailable */ }
-  setApiToken(token, remembered);
+
+export function hasSession() {
+  try { return localStorage.getItem(SIGNED_IN_KEY) === '1'; } catch { return false; }
+}
+export function markSignedIn(signedIn) {
+  try {
+    if (signedIn) localStorage.setItem(SIGNED_IN_KEY, '1');
+    else localStorage.removeItem(SIGNED_IN_KEY);
+    // tokens kept by older versions of the website
+    localStorage.removeItem('clinicfinder_api_token');
+    sessionStorage.removeItem('clinicfinder_api_token');
+  } catch { /* storage unavailable */ }
+  if (!signedIn) csrfToken = null;
+}
+export const SIGNED_IN_STORAGE_KEY = SIGNED_IN_KEY;
+
+// ---- the server ended the session (a day without activity, signed in on another device, signed out,
+// password changed, account suspended or deleted): forget the token and tell the app once.
+export const SESSION_ENDED_EVENT = 'clinicfinder:session-ended';
+const ENDS_SESSION = new Set([
+  'AUTH_TOKEN_EXPIRED', 'AUTH_TOKEN_INVALID', 'AUTH_ACCOUNT_NOT_FOUND', 'AUTH_ACCOUNT_INACTIVE',
+  'AUTH_SESSION_REVOKED', 'AUTH_SESSION_IDLE', 'AUTH_SESSION_REPLACED', 'AUTH_SESSION_ENDED',
+]);
+function sessionEnded(code, message) {
+  if (!ENDS_SESSION.has(code) || !hasSession()) return;   // only once
+  markSignedIn(false);
+  try { window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { code, message } })); } catch { /* no window (tests) */ }
 }
 
 /**
  * fieldMap renames API field names to the form's field names, e.g. { cityId: 'city' },
  * so each message appears under the right input.
+ * background: true marks automatic requests (the notification check) so the server does not
+ * count them as activity – an open but unused tab is still signed out after a day.
  */
-async function call(method, path, body, { signal, fieldMap = {} } = {}) {
+async function call(method, path, body, { signal, fieldMap = {}, background = false, retried = false } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const token = getApiToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (background) headers['X-Activity'] = 'background';
+  if (csrfToken && UNSAFE.has(method)) headers['X-CSRF-Token'] = csrfToken;
   let res;
   try {
-    res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+    res = await fetch(`${BASE}${path}`, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal,
+      credentials: 'include',   // the HttpOnly sign-in cookie
+      cache: 'no-store',        // personal answers are never kept in the browser cache
+      referrerPolicy: 'strict-origin-when-cross-origin',
+    });
   } catch {
     throw new ApiError('Cannot reach the server. Check your connection and try again.', 0, undefined, 'NETWORK_UNREACHABLE');
   }
+  setCsrfToken(res.headers.get('X-CSRF-Token'));
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const details = data?.error?.details ?? data?.errors;
@@ -52,7 +80,15 @@ async function call(method, path, body, { signal, fieldMap = {} } = {}) {
       ? Object.fromEntries(details.map((e) => [fieldMap[e.field] ?? e.field, e.message]))
       : undefined;
     const message = data?.error?.message || data?.detail || data?.message || res.statusText || 'Request failed';
-    throw new ApiError(message, res.status, fields, data?.error?.code ?? data?.code ?? null);
+    const code = data?.error?.code ?? data?.code ?? null;
+    // The page has no CSRF token yet (or an old one): fetch it once with a GET and try again
+    if (code === 'CSRF_TOKEN_INVALID' && !retried) {
+      await fetch(`${BASE}/auth/me`, { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then((r) => setCsrfToken(r.headers.get('X-CSRF-Token'))).catch(() => {});
+      return call(method, path, body, { signal, fieldMap, background, retried: true });
+    }
+    if (res.status === 401 || res.status === 403) sessionEnded(code, message);
+    throw new ApiError(message, res.status, fields, code);
   }
   return data;
 }

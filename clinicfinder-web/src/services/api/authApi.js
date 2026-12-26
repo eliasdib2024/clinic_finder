@@ -1,5 +1,5 @@
 // Account endpoints of clinicfinder-api. Each function returns the user in the app's shape.
-import { http, setApiToken, getApiToken, replaceApiToken } from '../http';
+import { http, hasSession, markSignedIn, setCsrfToken } from '../http';
 import { ApiError } from '../db';
 import { tx, getLang } from '../../lib/i18n';
 import { mirrorUser, closeLocalSession } from './bridge';
@@ -48,10 +48,12 @@ export const translated = (err) => {
   return err;
 };
 
-async function startSession({ token, user }, remember) {
-  setApiToken(token, remember);
+// The API has set the HttpOnly sign-in cookie; the answer only carries the user and the CSRF token
+async function startSession({ user, csrfToken }, remember) {
+  setCsrfToken(csrfToken);
+  markSignedIn(true);
   const appUser = await mirrorUser(user, { remember });
-  return { token, user: appUser };
+  return { user: appUser };
 }
 
 export async function login({ email, password, remember = false }) {
@@ -85,12 +87,12 @@ export async function signup(data) {
 
 /** The signed-in user, or null when there is no (valid) token. */
 export async function me() {
-  if (!getApiToken()) { await closeLocalSession(); return null; }
+  if (!hasSession()) { await closeLocalSession(); return null; }
   try {
     return await mirrorUser(await http.get('/auth/me'));
   } catch (err) {
-    if (err.status === 401 || err.status === 403) {   // expired token or suspended account
-      setApiToken(null);
+    if (err.status === 401 || err.status === 403) {   // no / ended session, or suspended account
+      markSignedIn(false);
       await closeLocalSession();
       return null;
     }
@@ -98,11 +100,18 @@ export async function me() {
   }
 }
 
+/** Ends the session on the server (its token stops working at once), then forgets it here. */
 export async function logout() {
-  setApiToken(null);          // the token is simply forgotten (it expires on its own)
+  if (hasSession()) {
+    try { await http.post('/auth/logout'); } catch { /* already ended on the server, or offline: forget it anyway */ }
+  }
+  markSignedIn(false);
   await closeLocalSession();
   return true;
 }
+
+/** The server ended the session: the token is already forgotten, clear this browser's copy too. */
+export const sessionEnded = () => closeLocalSession();
 
 /** Step 2 of patient sign-up. */
 export async function completeOnboarding(v) {
@@ -143,12 +152,12 @@ export async function updateSettings(patch) {
 
 // ---- Settings → Password ----
 
-/** Changes the password in the database. The API signs out every other device and returns a new token for this one. */
+/** Changes the password in the database. The API signs out every other device and sets a new sign-in cookie for this one. */
 export async function changePassword(currentPassword, newPassword) {
   try {
     const res = await http.patch('/users/me/password', { currentPassword, newPassword },
       { fieldMap: { currentPassword: 'current', newPassword: 'next' } });
-    replaceApiToken(res.token);   // the old token stopped working when the password changed
+    setCsrfToken(res.csrfToken);   // the API set a new sign-in cookie; the old session stopped working
     return { ok: true };
   } catch (err) { throw translated(err); }
 }
@@ -193,7 +202,7 @@ export async function verifyResetCode(email, code) {
 export async function resetPassword(resetToken, password) {
   try {
     await http.post('/auth/reset-password', { resetToken, password }, { fieldMap: { password: 'pw' } });
-    setApiToken(null);            // a token stored in this browser is no longer valid either
+    markSignedIn(false);          // a session in this browser is no longer valid either
     await closeLocalSession();
     return { ok: true };
   } catch (err) { throw translated(err); }

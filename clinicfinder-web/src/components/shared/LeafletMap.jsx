@@ -85,7 +85,7 @@ export function LeafletMap({
     if (!user) return;
     if (accuracy && accuracy < 3000) L.circle(ll(user), { radius: accuracy, color: '#3b82c4', weight: 1, fillOpacity: 0.08 }).addTo(group);
     L.circleMarker(ll(user), { radius: 8, color: '#fff', weight: 3, fillColor: '#3b82c4', fillOpacity: 1 })
-      .bindTooltip(userLabel).addTo(group);
+      .bindTooltip(esc(userLabel)).addTo(group);   // Leaflet treats a string as HTML: always escaped
   }, [user?.latitude, user?.longitude, accuracy, userLabel]);
 
   // Result markers (redrawn only when the results change); fit the view to the user + the closest results

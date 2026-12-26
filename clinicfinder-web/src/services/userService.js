@@ -105,8 +105,8 @@ export async function deleteAccount({ password, confirmEmail }) {
 }
 
 // ---- notifications ----
-export function listNotifications() {
-  return careApi.listNotifications();
+export function listNotifications(opts) {
+  return careApi.listNotifications(opts);
 }
 
 export function markNotificationRead(id) {

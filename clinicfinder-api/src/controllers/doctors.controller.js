@@ -1,10 +1,12 @@
+import { sendSession } from '../utils/auth-cookie.js';
 import * as doctorsService from '../services/doctors.service.js';
 import * as patientRecords from '../services/patient-records.service.js';
 
 export async function register(req, res) {
   const session = await doctorsService.register(req.body);
   req.log.info({ userId: session.user.id, doctorId: session.user.doctor.id }, 'doctor account created');
-  res.status(201).location(`/api/v1/doctors/${session.user.doctor.id}`).json(session);
+  res.status(201).location(`/api/v1/doctors/${session.user.doctor.id}`);
+  sendSession(res, session, 201);
 }
 
 export async function list(req, res) {

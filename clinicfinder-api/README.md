@@ -63,6 +63,8 @@ Then edit `.env`:
 | `PORT` | Port the API listens on | `3000` |
 | `LOG_LEVEL` | `error`, `warn`, `info` or `debug` | `info` |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://clinicfinder_user:change_me@localhost:5432/clinicfinder?schema=public` |
+| `COOKIE_SECURE` | `false` only for a local tool that refuses Secure cookies over http (ignored in production) | `true` |
+| `SESSION_IDLE_TIMEOUT_MINUTES` | Sign out after this many minutes without using the account (optional) | `1440` (one day) |
 | `SUPPORT_EMAIL` | Real support inbox (error messages, reply-to, where support links lead) | `mauriceyaacoub22@gmail.com` |
 | `SUPPORT_EMAIL_DISPLAY` | Address shown on clickable support links | `support@clinicfinder.lb` |
 | `APP_URL` | Frontend address, used for links in emails | `http://localhost:5173` |
@@ -200,13 +202,75 @@ Every new patient or doctor gets a 6-digit code by email right after sign-up. Th
 
 ---
 
+## Sign-in sessions (JWT)
+
+Every sign-in creates a **server-side session**, and every token belongs to one.
+
+- **Each token is unique.** It is signed with `JWT_SECRET` (HS256) and carries the user id (`sub`), the role, a random `jti`, and `sid`, a random 256-bit session id. It travels only in the HttpOnly sign-in cookie (next section), never in a response body.
+- **The session is stored in the database.** `users.user_session_id` holds an HMAC of `sid`, never `sid` itself, so reading the table does not let anyone rebuild a token. `users.user_session_last_seen_at` holds the last time the session was used. Both columns come from migration `20261226120000_user_session`; no table was added.
+- **One session per account.** Signing in again (on another device or browser) replaces the session, and the previous token gets `401 AUTH_SESSION_REPLACED`.
+- **Signed out after one day without activity.** If more than `SESSION_IDLE_TIMEOUT_MINUTES` (default `1440`, one day) passes between two requests, the session ends and the next request gets `401 AUTH_SESSION_IDLE`. This also applies with "keep me signed in". Every request counts as activity, recorded at most once a minute, except requests sent with `X-Activity: background`, which the website uses for its 20-second notification check. An open but unused tab is therefore still signed out.
+- **Sign out:** `POST /auth/logout` returns 204 and ends the session on the server. The token stops working at once (`401 AUTH_SESSION_ENDED`).
+- **Other events that end the session:**
+  - a password reset (sign in again);
+  - a password change in Settings (this device gets a new token and every other device is signed out);
+  - an administrator suspending or deactivating the account.
+- **Token lifetime still applies.** `JWT_EXPIRES_IN` (1 day) or `JWT_REMEMBER_EXPIRES_IN` (30 days) is the longest a token can ever work, even if it is used every day.
+- **The website** forgets the token and returns to the sign-in page with the reason whenever the API answers with one of these codes. It also tracks the last click or key press in the browser, so an idle tab is signed out after one day without waiting for its next request.
+
+## Browser security (cookies, CSRF, XSS)
+
+**Sign-in cookie.** Sign-in, sign-up and password change answer with:
+
+```
+Set-Cookie: __Host-cf_session=<JWT>; Path=/; HttpOnly; Secure; SameSite=Strict[; Max-Age=…]
+```
+
+| Flag | Protects against |
+|---|---|
+| `HttpOnly` | Scripts (`document.cookie`) cannot read the token. An injected script has no token to steal or send elsewhere. |
+| `Secure` | The cookie is sent over HTTPS only. Browsers also allow `http://localhost` during development. |
+| `SameSite=Strict` | Requests started by another site (links, forms, images, scripts) never carry the cookie. This is the first CSRF defence. |
+| `__Host-` prefix | The browser only accepts the cookie when it is `Secure`, has `Path=/` and no `Domain`, so no other sub-domain can plant or overwrite it. |
+| `Max-Age` | Only with "keep me signed in" (30 days). Otherwise the cookie is removed when the browser closes. |
+
+- The response body is `{ user, csrfToken }`. The JWT is never in a body, and `Authorization: Bearer` is not accepted.
+- `POST /auth/logout`, account deletion and every ended session (`401 AUTH_SESSION_*`) remove the cookie from the browser.
+- `COOKIE_SECURE=false` drops `Secure` and the prefix (the cookie is then named `cf_session`). Use it only for a local tool that refuses Secure cookies over plain http. It is ignored in production.
+
+**CSRF.** Every `POST`, `PUT`, `PATCH` and `DELETE` must pass four checks:
+
+1. **Same site:** the `SameSite=Strict` cookie described above.
+2. **Origin check** (`src/middleware/csrf.js`): a browser's `Origin` (or `Referer`) must be one of `CORS_ORIGIN` or the API's own address (Swagger UI), otherwise the answer is `403 CSRF_ORIGIN_REJECTED`. This also covers public requests such as sign-in and sign-up, so another site cannot sign a visitor into an attacker's account.
+3. **JSON only:** a request body must be `application/json`, otherwise the answer is `415 REQUEST_UNSUPPORTED_MEDIA_TYPE`. An HTML form on another site cannot send JSON, and a cross-site JSON request needs a CORS preflight, which CORS refuses.
+4. **CSRF token:** signed-in changes need the `X-CSRF-Token` header, otherwise the answer is `403 CSRF_TOKEN_INVALID`.
+   - The value is an HMAC of the session id. It changes with every sign-in.
+   - It is sent in the `csrfToken` field of the sign-in answer and in the `X-CSRF-Token` header of every signed-in answer.
+   - The website keeps it in memory only.
+
+**CORS** allows credentials for the addresses in `CORS_ORIGIN` only. `*` is refused at start-up.
+
+**XSS.**
+- **Output encoding:** the API answers JSON only, with `X-Content-Type-Options: nosniff` and Helmet's `Content-Security-Policy`. The website shows every value as React text. Email templates escape every value they insert. Map popups and tooltips are escaped.
+- **Links built from data** (a clinic's website, OpenStreetMap links) must be `http(s)`. A `javascript:` or `data:` address is dropped (`web/src/lib/safe-url.js`). Admin input and the OSM import also only accept http(s).
+- **Input clean-up** (`src/utils/clean-text.js`, in `validate()`): control characters and text-direction override characters (U+202A–U+202E, U+2066–U+2069) are removed from every text field except passwords. Arabic joiners are kept. Text such as `<b>` is stored as typed and shown as text; it is never turned into HTML.
+- **Content Security Policy of the built website:** `script-src 'self'` (no inline scripts, no eval, no other domains), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, and `connect-src` limited to the site and the API.
+
+**Deployment requirements**
+- **Same site:** the website and the API must be on the same site, because SameSite=Strict cookies are not sent between different sites.
+  - Same domain: `clinicfinder.lb` and `api.clinicfinder.lb`, or one domain with `/api` routed to the API.
+  - Both over HTTPS.
+  - `CORS_ORIGIN=https://clinicfinder.lb`.
+- **In development, always use `localhost`** for both (http://localhost:5173 and http://localhost:3000). `127.0.0.1` and `localhost` are different sites to the browser.
+- **The website's host** (CloudFront, S3, nginx…) should also send `Content-Security-Policy: frame-ancestors 'none'` (or `X-Frame-Options: DENY`) and `Strict-Transport-Security`. A `<meta>` tag cannot set these headers.
+
 ## Change password (Settings)
 
 `PATCH /users/me/password` (Bearer token) with `{ currentPassword, newPassword }` → `200 { message, token }`.
 
 - The current password must be correct (`422` on `currentPassword`), and the new one must follow the sign-up rules and **differ from the current one** (`422` on `newPassword`, checked against the stored hash).
 - Saved as `bcrypt(HMAC-SHA256(password, PASSWORD_PEPPER))` in `users.user_password_hash`, in an update that only succeeds if the old hash is still there. A pending "forgot password" code is cancelled.
-- **Every other session is signed out.** This device gets the new `token` in the response (same "keep me signed in" lifetime); the frontend stores it in place of the old one.
+- **Every other session is signed out.** This device gets a new sign-in cookie (same "keep me signed in" lifetime) and a new `csrfToken` in the response.
 - Email ("changed from your account settings"), in-app notification and admin activity entry. 10 wrong current passwords per 15 minutes per account.
 
 ---
@@ -383,6 +447,7 @@ Never edit a migration that has already been applied or shared. Create a new one
   ```
 
 - **Migrations on deploy:** run `npm run db:deploy` (`prisma migrate deploy`). Never use `migrate dev` in production.
+- **Sign-in cookie:** the website and the API must share one site over HTTPS (for example `clinicfinder.lb` and `api.clinicfinder.lb`), with `CORS_ORIGIN` set to the website's address. See "Browser security" above.
 - **Logs:** Pino writes JSON to stdout, and Elastic Beanstalk streams it to CloudWatch Logs.
 - **Email (Amazon SES):** verify the `clinicfinder.lb` domain in SES (add the DKIM and SPF DNS records it gives you), request production access (new SES accounts can only send to verified addresses), then create **SMTP credentials** in the SES console and set `MAIL_TRANSPORT=smtp`, `SMTP_HOST=email-smtp.<region>.amazonaws.com`, `SMTP_PORT=587`, `SMTP_USER` and `SMTP_PASS`. The API refuses to start in production with `MAIL_TRANSPORT=console`.
 
@@ -404,6 +469,8 @@ See [TESTING.md](TESTING.md) for the full checklist (console mode, real Gmail em
 | `SyntaxError` when importing `client.ts` | Upgrade Node.js to 22.18 or newer. |
 | No reset email arrives (development) | With `MAIL_TRANSPORT=console` nothing is sent: the email and its code are printed in the API terminal. |
 | No reset email arrives (SMTP) | Check the API log for `email could not be sent`. On SES, the sender domain must be verified and the account out of the sandbox. With Gmail, use an app password, not your normal password. |
+| `401 You were signed out after a day without activity.` | The session was not used for `SESSION_IDLE_TIMEOUT_MINUTES` (one day). Sign in again. |
+| `401 Your account was signed in on another device…` | An account has one session: the newest sign-in wins. |
 | `401 Your password was changed. Please sign in again.` | Expected after a password reset: every older session is signed out. Sign in again. |
 | Raw query times are off by 2 hours | Run `ALTER DATABASE clinicfinder SET timezone TO 'UTC';` and reconnect. |
 

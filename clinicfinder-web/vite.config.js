@@ -1,8 +1,45 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Content Security Policy of the built website (npm run build). Scripts may only come from the site itself –
+// no inline scripts, no eval, no other domains – so even if some text slipped through as HTML, the browser
+// would refuse to run it (XSS). Images: the site, OpenStreetMap tiles, data:/blob: (generated files).
+// Requests: the site and the API (VITE_API_URL). Not in development: Vite's dev server needs inline scripts.
+// frame-ancestors (clickjacking) cannot be set in a <meta> tag: the host sends it as a header (see README).
+function contentSecurityPolicy(apiUrl) {
+  let api = '';
+  try { api = apiUrl ? new URL(apiUrl).origin : ''; } catch { /* relative URL: same site */ }
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",   // style attributes only (React / Leaflet / animations); styles cannot run script
+    "img-src 'self' data: blob: https://*.tile.openstreetmap.org",
+    "font-src 'self' data:",
+    `connect-src 'self'${api ? ` ${api}` : ''}`,
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-src 'none'",
+    "manifest-src 'self'",
+  ].join('; ');
+}
+
+const cspPlugin = () => {
+  let apiUrl = '';
+  return {
+    name: 'clinicfinder-csp',
+    apply: 'build',
+    configResolved(config) { apiUrl = config.env.VITE_API_URL || ''; },   // from .env / .env.production
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(apiUrl) }, injectTo: 'head-prepend' },
+      { tag: 'meta', attrs: { name: 'referrer', content: 'strict-origin-when-cross-origin' }, injectTo: 'head' },
+    ],
+  };
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cspPlugin()],
   base: process.env.VITE_BASE || '/',
   server: { port: 5173 },
   build: {

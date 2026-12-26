@@ -1,6 +1,9 @@
 ### ClinicFinder API – account requests
 ### VS Code: install the "REST Client" extension, then click "Send Request" above each request.
-### Run in order: the tokens from sign-up / sign-in are reused by the requests below them.
+### Run in order. Sign-up / sign-in sets the HttpOnly sign-in cookie, which REST Client keeps and sends by itself
+### (one account at a time: each sign-in replaces the cookie). Requests that change something also send the
+### X-CSRF-Token from that sign-in answer. If REST Client does not send the Secure cookie over http://localhost,
+### put COOKIE_SECURE=false in .env while you use this file.
 
 @base = http://localhost:3000/api/v1
 
@@ -12,7 +15,7 @@ GET {{base}}/lookups
 
 ########## PATIENT ##########
 
-### Create a patient account -> 201 { token, user }
+### Create a patient account -> 201 { user, csrfToken } + Set-Cookie
 # @name patientSignup
 POST {{base}}/patients
 Content-Type: application/json
@@ -41,7 +44,7 @@ Content-Type: application/json
 { "email": "nadine@example.com", "password": "Secret#123" }
 ### Step 2: health profile (ids come from GET /lookups) -> onboarding = done
 PUT {{base}}/patients/me/health-profile
-Authorization: Bearer {{patientLogin.response.body.token}}
+X-CSRF-Token: {{patientLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "dob": "1990-05-14", "cityId": 2, "bloodTypeId": 1, "insuranceId": 1, "insuranceNumber": "NS-4411",
@@ -49,14 +52,14 @@ Content-Type: application/json
 
 ### Change part of the health profile later
 PATCH {{base}}/patients/me/health-profile
-Authorization: Bearer {{patientLogin.response.body.token}}
+X-CSRF-Token: {{patientLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "insuranceId": null }
 
 ### My patient account
 GET {{base}}/patients/me
-Authorization: Bearer {{patientLogin.response.body.token}}
+X-CSRF-Token: {{patientLogin.response.body.csrfToken}}
 
 ########## DOCTOR ##########
 
@@ -70,11 +73,11 @@ Content-Type: application/json
 
 ### My doctor account (practice profile included)
 GET {{base}}/doctors/me
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 
 ### Practice profile – own practice (ids come from GET /lookups: clinics, cities, languages, insurances)
 PATCH {{base}}/doctors/me
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "clinicId": null,
@@ -86,21 +89,21 @@ Content-Type: application/json
 
 ### Practice profile – work at a listed clinic (the location is taken from the clinic)
 PATCH {{base}}/doctors/me
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "clinicId": 1 }
 
 ### Invalid practice profile -> 422 listing every field
 PATCH {{base}}/doctors/me
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "fee": 5000, "experience": 70, "languageIds": [], "education": [{ "degree": "MD", "institution": "AUB", "year": 2999 }] }
 
 ### Re-submit a REJECTED application (409 while it is pending or approved)
 POST {{base}}/doctors/me/verification
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "licenseNumber": "18343", "note": "Corrected a typo in my license number." }
@@ -122,28 +125,28 @@ Content-Type: application/json
 
 ### Who am I?
 GET {{base}}/auth/me
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ########## ADMIN: DOCTOR APPLICATIONS ##########
 
 ### Pending applications
 GET {{base}}/doctors?verification=pending
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ### One application
 GET {{base}}/doctors/{{doctorSignup.response.body.user.doctor.id}}
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ### Approve
 PATCH {{base}}/doctors/{{doctorSignup.response.body.user.doctor.id}}/verification
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "approved" }
 
 ### Reject (a reason is required)
 PATCH {{base}}/doctors/{{doctorSignup.response.body.user.doctor.id}}/verification
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "rejected", "reason": "The license number does not match the Order's register." }
@@ -155,62 +158,62 @@ Content-Type: application/json
 ### List users
 # @name listUsers
 GET {{base}}/users?role=patient&search=nadine
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 GET {{base}}/users/{{listUsers.response.body.$.items[0].id}}
 
 ### One user
 GET {{base}}/users/{{patientLogin.response.body.user.id}}
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ### Suspend (reason required) – the user is signed out at once
 PATCH {{base}}/users/{{patientLogin.response.body.user.id}}/status
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "suspended", "reason": "Repeated no-shows" }
 
 ### Reactivate
 PATCH {{base}}/users/{{patientLogin.response.body.user.id}}/status
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "active" }
 
 ### Delete for good -> 204 (the account, its appointments and its prescriptions)
 DELETE {{base}}/users/{{patientLogin.response.body.user.id}}
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ########## MY ACCOUNT (any role) ##########
 
 ### My account
 GET {{base}}/users/me
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 
 ### Update my settings
 PATCH {{base}}/users/me
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "language": "fr", "notifications": { "sms": true } }
 
 ### Settings → Profile: name, phone, gender (genderId from GET /lookups, null = prefer not to say)
 PATCH {{base}}/users/me
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "name": "Nadine Khalil Haddad", "phone": "71 999 888", "genderId": 1 }
 
 ### Settings → Profile: change the email -> emailVerified becomes false, a code is sent to the NEW address
 PATCH {{base}}/users/me
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "email": "nadine.new@example.com" }
 
 ### Settings → Health: emergency contact (any part of the health profile can be sent)
 PATCH {{base}}/patients/me/health-profile
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "emergencyContact": "03 444 555" }
@@ -257,25 +260,25 @@ Content-Type: application/json
 { "email": "nadine@example.com", "password": "NewSecret#456" }
 
 ########## EMAIL VERIFICATION ##########
-### Sign up first (PATIENTS section): the response token is used below.
+### Sign up first (PATIENTS section): its sign-in cookie and csrfToken are used below.
 ### With MAIL_TRANSPORT=console the code is printed in the API terminal.
 
 ### Confirm the address -> 200 { message, user } with user.emailVerified = true. Wrong code -> 422
 POST {{base}}/auth/verify-email
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "code": "123456" }
 
 ### Ask for a new code -> 202. Within 60 s of the last one -> 429. Already verified -> 409
 POST {{base}}/auth/resend-verification
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 
 ########## CHANGE PASSWORD (Settings) ##########
 ### Same as current -> 422 on newPassword. Wrong current -> 422 on currentPassword
-### Success -> 200 { message, token }: use the new token, every older token now gets 401
+### Success -> 200 { message, csrfToken }: a new sign-in cookie is set, every older session now gets 401
 PATCH {{base}}/users/me/password
-Authorization: Bearer {{patientLogin.response.body.token}}
+X-CSRF-Token: {{patientLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "currentPassword": "Secret#123", "newPassword": "Changed#456" }
@@ -286,11 +289,11 @@ Content-Type: application/json
 
 ### The doctor's week (the default one until it is saved)
 GET {{base}}/doctors/me/schedule
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 
 ### Save the week -> 200 { planning, clashes }. End before start -> 422 on schedule.mon.end
 PUT {{base}}/doctors/me/schedule
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "schedule": {
@@ -312,7 +315,7 @@ GET {{base}}/directory/doctors/{{doctorSignup.response.body.user.doctor.id}}/ava
 ### Book -> 201 pending. The same slot again -> 409
 # @name booking
 POST {{base}}/appointments
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "doctorId": {{doctorSignup.response.body.user.doctor.id}}, "date": "2026-12-21", "time": "09:30",
@@ -320,18 +323,18 @@ Content-Type: application/json
 
 ### My visits (patient or doctor): scope = upcoming | past | cancelled | all
 GET {{base}}/appointments?scope=upcoming
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 
 ### The doctor confirms (declined needs a note; completed / no-show only from the visit's date)
 PATCH {{base}}/appointments/{{booking.response.body.id}}/status
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "confirmed" }
 
 ### The patient moves it -> back to pending
 PATCH {{base}}/appointments/{{booking.response.body.id}}/reschedule
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "date": "2026-12-22", "time": "10:00" }
@@ -339,7 +342,7 @@ Content-Type: application/json
 ### The doctor issues a prescription -> 201 { code: "RX-XXXX-NN", … }
 # @name rx
 POST {{base}}/prescriptions
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "patientId": {{patientSignup.response.body.user.id}}, "appointmentId": {{booking.response.body.id}},
@@ -352,37 +355,37 @@ GET {{base}}/prescriptions/verify/{{rx.response.body.code}}
 
 ### The patient cancels (under 24 h before the visit -> lateCancellation: true)
 POST {{base}}/appointments/{{booking.response.body.id}}/cancel
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "reason": "Feeling better" }
 
 ### The doctor's patients
 GET {{base}}/doctors/me/patients
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}
 
 ### Notifications (bell menu)
 GET {{base}}/notifications
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 
 ### Mark them all as read
 POST {{base}}/notifications/read-all
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 
 ########## ADMIN ##########
 
 ### Dashboard figures
 GET {{base}}/admin/stats?days=14
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ### Clinics (with the number of doctors at each)
 GET {{base}}/admin/clinics?q=hamra
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ### Add a clinic (typeId from clinicTypes in /lookups) – same name in the same city -> 409
 ### location (the map pin, inside Lebanon) is required; website and openingHours are optional
 POST {{base}}/admin/clinics
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "name": "Verdun Family Clinic", "typeId": 1, "cityId": 3, "address": "Verdun Street 22", "phone": "01 555 666",
@@ -394,11 +397,11 @@ GET {{base}}/nearby/clinics?lat=33.8796&lng=35.4840&radiusKm=5&q=verdun
 
 ### Catalog with usage counts
 GET {{base}}/admin/catalog
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 ### Add a specialty (kind = specialties | insurances | languages)
 POST {{base}}/admin/catalog/specialties
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "name": "Rheumatology", "icon": "Activity" }
@@ -407,7 +410,7 @@ Content-Type: application/json
 
 ### Delete my own account for good (patient or doctor) -> 204. Wrong password / email -> 422
 DELETE {{base}}/users/me
-Authorization: Bearer {{patientSignup.response.body.token}}
+X-CSRF-Token: {{patientSignup.response.body.csrfToken}}
 Content-Type: application/json
 
 { "password": "Secret#123", "confirmEmail": "nadine@example.com" }
@@ -415,24 +418,24 @@ Content-Type: application/json
 ### Admin: suspend a working account -> 200 { …, status: "suspended", cancelledAppointments }
 ### The user is locked out at once; a doctor disappears from search and booking
 PATCH {{base}}/users/{{doctorSignup.response.body.user.id}}/status
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "suspended", "reason": "Complaints from patients" }
 
 ### Admin: reactivate
 PATCH {{base}}/users/{{doctorSignup.response.body.user.id}}/status
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 Content-Type: application/json
 
 { "status": "active" }
 
 ### Admin: delete an account for good (with its appointments and prescriptions) -> 204
 DELETE {{base}}/users/{{doctorSignup.response.body.user.id}}
-Authorization: Bearer {{adminLogin.response.body.token}}
+X-CSRF-Token: {{adminLogin.response.body.csrfToken}}
 
 
 ### Email a prescription to its patient as a PDF (the doctor who wrote it) -> 200 { sentTo, fileName, code }
 ### MAIL_TRANSPORT=console: the email is printed in the API terminal and the PDF saved in the temp folder (path in the log)
 POST {{base}}/prescriptions/{{rx.response.body.id}}/email
-Authorization: Bearer {{doctorSignup.response.body.token}}
+X-CSRF-Token: {{doctorSignup.response.body.csrfToken}}

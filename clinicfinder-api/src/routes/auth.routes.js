@@ -16,6 +16,7 @@ export const authRouter = Router();
 
 authRouter.post('/login', loginLimiter, validate({ body: loginBody }), auth.login);   // sign in (any role)
 authRouter.get('/me', authenticate, auth.me);                                         // who am I?
+authRouter.post('/logout', authenticate, auth.logout);                                // sign out: ends the session on the server
 
 // Email verification (signed in): the code is emailed at sign-up → type it → address confirmed
 authRouter.post('/verify-email', authenticate, verifyEmailLimiter, validate({ body: verifyEmailBody }),

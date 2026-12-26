@@ -1,7 +1,7 @@
 // Profile endpoints of clinicfinder-api: Settings → Profile / Health / Danger zone, and the practice profile.
 // Each function sends the form to the API (the database is the source of truth), then refreshes the
 // browser copy through the bridge so the pages that still read it show the new values.
-import { http, setApiToken } from '../http';
+import { http, markSignedIn } from '../http';
 import { mirrorUser, closeLocalSession } from './bridge';
 import { translated } from './authApi';
 import { announceProfileChange } from '../../lib/profileCompletion';
@@ -58,7 +58,7 @@ export async function deleteAccount({ password, confirmEmail }) {
   try {
     await http.delete('/users/me', { body: { password, confirmEmail: String(confirmEmail).trim() }, fieldMap: { confirmEmail: 'confirm' } });
   } catch (err) { throw translated(err); }
-  setApiToken(null);
+  markSignedIn(false);
   await closeLocalSession();
   return { ok: true };
 }

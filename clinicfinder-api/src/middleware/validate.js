@@ -1,5 +1,6 @@
 import { validationFailed } from '../errors/http-error.js';
 import { resourceOf } from '../errors/resources.js';
+import { cleanText } from '../utils/clean-text.js';
 
 // Zod's own wording ("Invalid input: expected boolean, received string", "Unrecognized key: …") is replaced by a
 // short fixed sentence, so EVERY message the API sends has a French and Arabic translation on the website
@@ -33,7 +34,7 @@ export function validate(schemas) {
     const errors = [];
     let failed = null;   // the first part that failed: params, then query, then body (the order of the schemas)
     for (const [part, schema] of Object.entries(schemas)) {
-      const result = schema.safeParse(req[part] ?? {});
+      const result = schema.safeParse(cleanText(req[part] ?? {}));   // invisible / spoofing characters removed first
       if (result.success) {
         if (part === 'query') req.validatedQuery = result.data;   // req.query is read-only in Express 5
         else req[part] = result.data;

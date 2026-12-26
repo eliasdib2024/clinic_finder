@@ -1996,4 +1996,12 @@ export default {
   "Choose active, suspended or deactivated.": "اختر نشط أو موقوف أو معطّل.",
   "{0}–{1} of {2}": "{0}–{1} من {2}",
   "Name (A–Z)": "الاسم (أ–ي)",
+  // sign-in sessions
+  "You have been signed out. Please sign in again.": "تم تسجيل خروجك. يرجى تسجيل الدخول مجددًا.",
+  "Your account was signed in on another device, so you were signed out here. Please sign in again.": "تم تسجيل الدخول إلى حسابك من جهاز آخر، لذلك تم تسجيل خروجك هنا. يرجى تسجيل الدخول مجددًا.",
+  "You were signed out after a day without activity. Please sign in again.": "تم تسجيل خروجك بعد يوم من عدم النشاط. يرجى تسجيل الدخول مجددًا.",
+  // request protection (CSRF)
+  "This request was not sent from the ClinicFinder website, so it was refused.": "لم يُرسَل هذا الطلب من موقع ClinicFinder، لذلك تم رفضه.",
+  "Send the request body as JSON.": "أرسل محتوى الطلب بصيغة JSON.",
+  "Your session could not be verified. Reload the page and try again.": "تعذّر التحقق من جلستك. أعد تحميل الصفحة وحاول مرة أخرى.",
 };

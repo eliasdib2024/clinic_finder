@@ -14,6 +14,7 @@ const executablePath = process.env.CHROME_PATH || undefined;
 export const API_DIR = resolve(process.env.E2E_API_DIR || ['../clinicfinder-api', '../api'].find((d) => existsSync(join(d, 'src', 'server.js'))) || '../clinicfinder-api');
 export const OUTBOX = join(tmpdir(), 'clinicfinder-e2e-outbox');
 const API_PORT = 3100;
+export const API_URL = `http://localhost:${API_PORT}/api/v1`;
 const WEB = 'http://localhost:5179';
 
 export default defineConfig({
@@ -33,6 +34,17 @@ export default defineConfig({
     // which keeps parallel runs fast on CI machines without a GPU.
     reducedMotion: 'reduce',
   },
+  // An account has ONE sign-in session (a new sign-in signs out the previous one), so the tests that use
+  // the shared seeded accounts (Rana, Dr. Karim, Dr. Rami, the admin) run one at a time; tests with
+  // accounts of their own still run in parallel.
+  projects: [
+    {
+      name: 'shared-accounts',
+      testMatch: /(admin|auth|doctor|patient|server-lists|validation|mobile-nav|navigation)\.spec\.js$/,
+      workers: 1,
+    },
+    { name: 'own-accounts', testIgnore: /(admin|auth|doctor|patient|server-lists|validation|mobile-nav|navigation)\.spec\.js$/ },
+  ],
   webServer: [
     {
       command: 'node src/server.js',

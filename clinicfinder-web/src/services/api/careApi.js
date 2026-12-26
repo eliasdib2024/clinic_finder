@@ -157,6 +157,7 @@ export const getPatientRecord = (patientId) => api(async () => {
 });
 
 // ---- notifications
-export const listNotifications = () => api(async () => (await http.get('/notifications')).items);
+// { background: true } when the bell checks on its own every 20 s (does not count as using the account)
+export const listNotifications = ({ background = false } = {}) => api(async () => (await http.get('/notifications', { background })).items);
 export const markNotificationRead = (id) => api(() => http.patch(`/notifications/${num(id)}/read`));
 export const markAllNotificationsRead = () => api(() => http.post('/notifications/read-all'));

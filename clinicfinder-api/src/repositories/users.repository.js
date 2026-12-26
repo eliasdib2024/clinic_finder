@@ -4,9 +4,31 @@ import { like, skipTake, orderByOf } from '../utils/pagination.js';
 import { USER_PROFILE_INCLUDE } from './includes.js';
 import { recomputeDoctorRating, removeReviewNotifications, REVIEW_FOR_NOTIFICATION } from './reviews.repository.js';
 
-// Small query used on every authenticated request (passwordHash: to sign out sessions after a password change)
+// Small query used on every authenticated request (passwordHash: to sign out sessions after a password change;
+// sessionId / sessionLastSeenAt: the account's current sign-in session)
 export const findAuthState = (id) =>
-  prisma.user.findUnique({ where: { id }, select: { id: true, role: true, status: true, passwordHash: true, emailVerified: true } });
+  prisma.user.findUnique({
+    where: { id },
+    select: { id: true, role: true, status: true, passwordHash: true, emailVerified: true, sessionId: true, sessionLastSeenAt: true },
+  });
+
+// ---- sign-in session (one per account: a new sign-in replaces the previous one) ----
+
+export const startSession = (id, sessionHash) =>
+  prisma.user.update({ where: { id }, data: { sessionId: sessionHash, sessionLastSeenAt: new Date() }, select: { id: true } });
+
+// Only touches the row if that session is still the current one (a sign-in elsewhere may have replaced it)
+export const touchSession = (id, sessionHash) =>
+  prisma.user.updateMany({ where: { id, sessionId: sessionHash }, data: { sessionLastSeenAt: new Date() } });
+
+/** Ends the given session, or whatever session the account has when no hash is given. */
+export async function endSession(id, sessionHash) {
+  const { count } = await prisma.user.updateMany({
+    where: { id, ...(sessionHash && { sessionId: sessionHash }) },
+    data: { sessionId: null, sessionLastSeenAt: null },
+  });
+  return count === 1;
+}
 
 // ---- email verification (only the email-verification service uses these) ----
 
@@ -91,6 +113,7 @@ export async function completePasswordReset(id, expectedCodeHash, passwordHash, 
     data: {
       passwordHash,
       resetCode: null, resetCodeExpiry: null, resetCodeAttempts: 0, resetCodeVerified: false,
+      sessionId: null, sessionLastSeenAt: null,   // signed out everywhere
       ...(verifiedAt && {
         emailVerified: true, emailVerifiedAt: verifiedAt,
         emailVerificationCode: null, emailVerificationExpiry: null, emailVerificationAttempts: 0,

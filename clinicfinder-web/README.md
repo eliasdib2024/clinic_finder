@@ -43,7 +43,7 @@ Copy `.env.example` to `.env`:
 
 | Variable | Description |
 |---|---|
-| `VITE_API_URL` | **Required.** Base URL of clinicfinder-api, e.g. `http://localhost:3000/api/v1` |
+| `VITE_API_URL` | **Required.** Base URL of clinicfinder-api, e.g. `http://localhost:3000/api/v1`. Same site as the website (use `localhost` for both): the sign-in cookie is SameSite=Strict. Also used for the Content Security Policy of the build. |
 | `VITE_ROUTER` | Set to `hash` for hash-based routing on static hosts (GitHub Pages, S3…) |
 | `VITE_BASE` | Public base path of the build (default `/`; use `./` for relative hosting) |
 
@@ -187,6 +187,19 @@ in `src/services/api/` map the API's answers to the shapes the pages use.
 * **Signature motif:** an animated ECG trace. It's the brand mark and the booking progress bar, and it runs under the hero heart.
 * **3D:** fully procedural (no external models or HDR files). It pauses when off screen, caps the device pixel ratio, and falls back to a static SVG when reduced motion is on or WebGL is missing.
 * **Charts:** a categorical palette checked for colour-vision-deficiency separation, with legends, hover tooltips and a table view.
+
+## Security in the browser
+
+- **Sign-in:** the API keeps the token in an `HttpOnly; Secure; SameSite=Strict` cookie (`__Host-cf_session`).
+  - Nothing secret is stored in localStorage or sessionStorage. `clinicfinder_signed_in` only says "this browser has signed in".
+  - Every request is sent with `credentials: 'include'` (`src/services/http.js`).
+- **CSRF:** the `X-CSRF-Token` answer header is kept in memory and sent back on every POST, PUT, PATCH and DELETE. If it is missing (`403 CSRF_TOKEN_INVALID`), the website fetches it once and retries.
+- **XSS:**
+  - Everything is shown as React text, with no `dangerouslySetInnerHTML`.
+  - Map popups and tooltips are escaped.
+  - Links built from data must be http(s) (`src/lib/safe-url.js`).
+  - The build (`npm run build`) adds a Content Security Policy `<meta>` tag (`vite.config.js`): scripts only from the site itself, requests only to the site and `VITE_API_URL`.
+- **Your host** should also send `frame-ancestors 'none'` (or `X-Frame-Options: DENY`) and HSTS headers. See the API README, "Browser security".
 
 ## Localization (English, French, Arabic)
 

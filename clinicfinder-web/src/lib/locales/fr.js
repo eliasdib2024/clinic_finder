@@ -1996,4 +1996,12 @@ export default {
   "Choose active, suspended or deactivated.": "Choisissez actif, suspendu ou désactivé.",
   "{0}–{1} of {2}": "{0}–{1} sur {2}",
   "Name (A–Z)": "Nom (A–Z)",
+  // sign-in sessions
+  "You have been signed out. Please sign in again.": "Vous avez été déconnecté. Veuillez vous reconnecter.",
+  "Your account was signed in on another device, so you were signed out here. Please sign in again.": "Votre compte s’est connecté sur un autre appareil, vous avez donc été déconnecté ici. Veuillez vous reconnecter.",
+  "You were signed out after a day without activity. Please sign in again.": "Vous avez été déconnecté après une journée sans activité. Veuillez vous reconnecter.",
+  // request protection (CSRF)
+  "This request was not sent from the ClinicFinder website, so it was refused.": "Cette demande n’a pas été envoyée depuis le site ClinicFinder, elle a donc été refusée.",
+  "Send the request body as JSON.": "Envoyez le contenu de la demande au format JSON.",
+  "Your session could not be verified. Reload the page and try again.": "Votre session n’a pas pu être vérifiée. Rechargez la page et réessayez.",
 };

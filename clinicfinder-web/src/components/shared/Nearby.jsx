@@ -16,6 +16,7 @@ import { useCatalog } from '../../context/CatalogContext';
 import { loadLookups } from '../../services/api/lookups';
 import { nearbyClinics } from '../../services/api/nearbyApi';
 import { getCurrentPosition, locationPermission, formatDistance, directionsUrl, inLebanon } from '../../lib/geo';
+import { safeExternalUrl } from '../../lib/safe-url';
 import { formatLebanesePhone as phoneDisplay } from '../../lib/validators';
 
 // Leaflet is only downloaded when a map is shown
@@ -176,8 +177,8 @@ function ClinicItem({ c, selected, onSelect }) {
         <div className="near-actions" onClick={(e) => e.stopPropagation()}>
           <Button size="sm" icon={Navigation} href={directionsUrl(c.location)} target="_blank" rel="noopener">{tx('Directions')}</Button>
           {c.phone && <Button size="sm" variant="secondary" icon={Phone} href={`tel:${c.phone}`}><span dir="ltr">{phoneDisplay(c.phone)}</span></Button>}
-          {c.website && <Button size="sm" variant="ghost" icon={Globe} href={c.website} target="_blank" rel="noopener">{tx('Website')}</Button>}
-          {c.source && <a className="link-btn tiny" href={c.source.url} target="_blank" rel="noopener">{tx('Details on OpenStreetMap')}<ExternalLink size={12} aria-hidden /></a>}
+          {safeExternalUrl(c.website) && <Button size="sm" variant="ghost" icon={Globe} href={safeExternalUrl(c.website)} target="_blank" rel="noopener noreferrer">{tx('Website')}</Button>}
+          {safeExternalUrl(c.source?.url) && <a className="link-btn tiny" href={safeExternalUrl(c.source.url)} target="_blank" rel="noopener noreferrer">{tx('Details on OpenStreetMap')}<ExternalLink size={12} aria-hidden /></a>}
         </div>
       </div>
     </article>

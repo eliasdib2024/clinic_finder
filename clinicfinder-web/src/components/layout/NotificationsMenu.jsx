@@ -16,9 +16,9 @@ export function NotificationsMenu() {
   const [items, setItems] = useState([]);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const load = useCallback(() => listNotifications().then(setItems).catch(() => {}), []);
+  const load = useCallback((background = false) => listNotifications({ background }).then(setItems).catch(() => {}), []);
   useEffect(() => { load(); }, [load, pathname]);
-  useEffect(() => { const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { const t = setInterval(() => load(true), 20000); return () => clearInterval(t); }, [load]);
   const unread = items.filter((n) => !n.read).length;
 
   const open = async (n, close) => {

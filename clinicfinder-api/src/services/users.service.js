@@ -7,7 +7,7 @@ import * as mail from './mail.service.js';
 import { toUserDto } from '../utils/serializers.js';
 import { paged } from '../utils/pagination.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
-import { signAccessToken } from '../utils/jwt.js';
+import { issueToken } from './auth.service.js';
 import * as lookupsRepository from '../repositories/lookups.repository.js';
 import { sendCodeToNewEmail } from './email-verification.service.js';
 import { logger } from '../loggers/logger.js';
@@ -51,7 +51,7 @@ export async function changePassword(userId, { currentPassword, newPassword }, {
 
   return {
     message: 'Your password has been changed. Your other devices were signed out.',
-    token: signAccessToken({ ...user, passwordHash }, { remember }),
+    session: await issueToken({ ...user, passwordHash }, { remember }),   // a new session (new cookie): other devices are signed out
   };
 }
 
@@ -113,7 +113,10 @@ async function findOther(adminId, id) {
 export async function updateStatus(adminId, id, { status, reason }) {
   const user = await findOther(adminId, id);
   if (user.status === status) throw conflict('USER_STATUS_UNCHANGED', `This account is already ${status}.`);
-  const updated = await usersRepository.update(id, { status, statusReason: status === 'active' ? null : reason });
+  const updated = await usersRepository.update(id, {
+    status, statusReason: status === 'active' ? null : reason,
+    ...(status !== 'active' && { sessionId: null, sessionLastSeenAt: null }),   // signed out now, and must sign in again if reactivated
+  });
   // A suspended or closed account keeps no future visits: they are cancelled and the other side is told
   const cancelledAppointments = status === 'active' ? 0
     : await cancelFutureFor(id, status === 'suspended' ? 'Cancelled — account suspended' : 'Cancelled — account closed');

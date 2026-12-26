@@ -122,6 +122,10 @@ model User {
   resetCodeExpiry        DateTime?    @map("reset_code_expiry") @db.Timestamptz(3)
   resetCodeAttempts      Int          @default(0) @map("reset_code_attempts")
   resetCodeVerified      Boolean      @default(false) @map("reset_code_verified")
+  // The one sign-in session of this account (signing in again replaces it). Only a fingerprint of the
+  // random session id is stored; the id itself travels inside the JWT (`sid`).
+  sessionId              String?      @map("user_session_id") @db.VarChar(64)
+  sessionLastSeenAt      DateTime?    @map("user_session_last_seen_at") @db.Timestamptz(3)
   createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   gender             Gender?              @relation(fields: [genderId], references: [id], onDelete: Restrict)

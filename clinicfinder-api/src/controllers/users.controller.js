@@ -1,3 +1,4 @@
+import { sendSession, clearSessionCookie } from '../utils/auth-cookie.js';
 import * as usersService from '../services/users.service.js';
 
 export async function list(req, res) {
@@ -17,9 +18,9 @@ export async function updateMe(req, res) {
   res.json(await usersService.updateMe(req.user.id, req.body));
 }
 
-// Returns { message, token }: the old token stops working, the frontend stores the new one
+// Returns { message, csrfToken } and a new sign-in cookie: the old session stops working
 export async function changePassword(req, res) {
-  res.json(await usersService.changePassword(req.user.id, req.body, { remember: req.user.remember }));
+  sendSession(res, await usersService.changePassword(req.user.id, req.body, { remember: req.user.remember }));
 }
 
 export async function updateStatus(req, res) {
@@ -35,6 +36,7 @@ export async function remove(req, res) {
 
 export async function deleteMe(req, res) {
   await usersService.deleteMe(req.user.id, req.body);
+  clearSessionCookie(res);   // the account is gone: remove its sign-in cookie from the browser
   res.sendStatus(204);
 }
 

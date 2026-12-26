@@ -37,14 +37,34 @@ export async function stop() {
   server?.close();
 }
 
-/** call('GET', '/appointments?page=2', { token, body, headers, raw }) → { status, body, headers } */
-export async function call(method, path, { token, body, headers = {}, raw } = {}) {
+// The sign-in token travels in the HttpOnly cookie; `token` below is that cookie's value.
+// Each token's CSRF token (from its sign-in answer) is remembered and sent on POST/PUT/PATCH/DELETE.
+const { COOKIE_NAME } = await import('../src/utils/auth-cookie.js').catch(() => ({ COOKIE_NAME: 'cf_session' }));
+const csrfOf = new Map();
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** The sign-in token from a response's Set-Cookie header (null when none / cleared). */
+export function tokenFrom(res) {
+  for (const c of res.headers.getSetCookie?.() ?? []) {
+    const [pair] = c.split(';');
+    const i = pair.indexOf('=');
+    if (pair.slice(0, i) === COOKIE_NAME) return pair.slice(i + 1) || null;
+  }
+  return null;
+}
+/** Remember the CSRF token that goes with a sign-in token (done by login(); for sign-ups in tests) */
+export const rememberCsrf = (token, csrf) => { if (token && csrf) csrfOf.set(token, csrf); };
+
+/** call('GET', '/appointments?page=2', { token, body, headers, raw, csrf }) → { status, body, headers } */
+export async function call(method, path, { token, body, headers = {}, raw, csrf } = {}) {
+  const sendCsrf = csrf === false ? null : csrf ?? (UNSAFE.has(method) ? csrfOf.get(token) : null);
   const res = await fetch(`${base}${path}`, {
     method,
     headers: {
       Accept: 'application/json',
       ...(body !== undefined || raw !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Cookie: `${COOKIE_NAME}=${token}` } : {}),
+      ...(sendCsrf ? { 'X-CSRF-Token': sendCsrf } : {}),
       ...headers,
     },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
@@ -61,8 +81,10 @@ export async function login(name) {
   const email = name.includes('@') ? name : `${name}${DOMAIN}`;
   const r = await call('POST', '/auth/login', { body: { email, password: PASSWORD } });
   if (r.status !== 200) throw new Error(`login ${email} failed: ${r.status} ${r.text}`);
-  tokens[name] = r.body.token;
-  return r.body.token;
+  const token = tokenFrom(r);
+  rememberCsrf(token, r.body.csrfToken);
+  tokens[name] = token;
+  return token;
 }
 
 /** The error envelope every failure must have */
