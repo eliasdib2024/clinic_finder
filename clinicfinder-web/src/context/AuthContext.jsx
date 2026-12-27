@@ -4,7 +4,7 @@ import { setLastEmail } from '../lib/lastEmail';
 import { updateSettings } from '../services/userService';
 import { useI18n } from './I18nContext';
 import { useToast } from './ToastContext';
-import { SESSION_ENDED_EVENT, SIGNED_IN_STORAGE_KEY } from '../services/http';
+import { SESSION_ENDED_EVENT, SIGNED_IN_STORAGE_KEY, hasSession as signedInHere } from '../services/http';
 import { txApi } from '../services/api/authApi';
 import { tx } from '../lib/i18n';
 import { SESSION_IDLE_MS } from '../lib/constants';
@@ -63,13 +63,26 @@ export function AuthProvider({ children }) {
     authService.me().then(syncLanguage).then((u) => setUser(u)).catch(() => setUser(null)).finally(() => setReady(true));
   }, [syncLanguage]);
 
-  // Keep tabs in sync: signing out in one tab signs out the others.
+  // Keep tabs in sync: signing in or out in one tab does the same in the others.
+  // Only a real sign-in / sign-out in another tab counts (not a rewrite of the same value), and several
+  // events in a row lead to ONE check – so two open tabs can never set each other off in a loop.
   useEffect(() => {
+    let timer = null;
+    let last = signedInHere();
     const onStorage = (e) => {
-      if (e.key === 'clinicfinder_token' || e.key === SIGNED_IN_STORAGE_KEY) authService.me().then(setUser).catch(() => setUser(null));
+      if (e.key !== SIGNED_IN_STORAGE_KEY && e.key !== 'clinicfinder_token' && e.key !== null) return;   // null: storage cleared
+      if (e.oldValue === e.newValue) return;
+      const now = signedInHere();
+      if (e.key === SIGNED_IN_STORAGE_KEY && now === last) return;
+      last = now;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!signedInHere()) { authService.sessionEnded().catch(() => {}); setUser(null); return; }
+        authService.me().then(setUser).catch(() => setUser(null));
+      }, 250);
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    return () => { clearTimeout(timer); window.removeEventListener('storage', onStorage); };
   }, []);
 
   // One day without activity signs out an open tab too (the server would refuse its next request anyway;

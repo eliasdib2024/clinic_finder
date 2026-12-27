@@ -81,13 +81,17 @@ export async function request(handler) {
 // ---- which copied user is signed in, in this tab (the real proof of identity is the API token in http.js) ----
 export const getToken = () => storage()?.getItem(TOKEN_KEY) || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(TOKEN_KEY) : null);
 
+// Writes only when something really changes. Every write to localStorage fires a "storage" event in the
+// site's OTHER tabs; removing and re-adding the same value on each /auth/me made two open tabs wake each
+// other up forever (hundreds of /auth/me requests a second).
 export function setToken(token, remember) {
-  storage()?.removeItem(TOKEN_KEY);
-  if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(TOKEN_KEY);
-  if (!token) return;
-  if (remember) storage()?.setItem(TOKEN_KEY, token);
-  else if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(TOKEN_KEY, token);
-  else storage()?.setItem(TOKEN_KEY, token);
+  const local = storage();
+  const session = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+  const target = remember || !session ? local : session;
+  const other = target === local ? session : local;
+  if (other?.getItem(TOKEN_KEY) != null) other.removeItem(TOKEN_KEY);
+  if (!token) { if (target?.getItem(TOKEN_KEY) != null) target.removeItem(TOKEN_KEY); return; }
+  if (target?.getItem(TOKEN_KEY) !== token) target?.setItem(TOKEN_KEY, token);
 }
 
 export function currentUser(db) {

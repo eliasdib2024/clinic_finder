@@ -108,3 +108,30 @@ test('signing out ends the session on the server', async ({ page }) => {
   expect(r.status).toBe(401);
   expect((await r.json()).error.code).toBe('AUTH_SESSION_ENDED');
 });
+
+test('two open tabs stay in sync without a request loop', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  let me = 0;
+  ctx.on('request', (r) => { if (r.url().endsWith('/auth/me')) me += 1; });
+  const tab1 = await ctx.newPage();
+  const tab2 = await ctx.newPage();
+  await tab2.goto('/');                     // a tab left open from earlier
+  await signIn(tab1, EMAIL);
+  await expect(tab1).toHaveURL(/\/patient/);
+  me = 0;
+  await tab1.waitForTimeout(5000);
+  expect(me).toBeLessThanOrEqual(3);        // was hundreds: the tabs kept waking each other up
+  // signing in in one tab signed in the other…
+  await tab2.goto('/patient');
+  await expect(tab2).toHaveURL(/\/patient/);
+  // …and signing out in one tab signs out the other
+  await tab1.getByRole('button', { name: 'Account menu' }).click();
+  await tab1.getByRole('menuitem', { name: 'Sign out' }).click();
+  await tab1.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
+  await expect(tab1).toHaveURL(/\/login/);
+  await expect(tab2).toHaveURL(/\/login/);
+  me = 0;
+  await tab1.waitForTimeout(3000);
+  expect(me).toBeLessThanOrEqual(2);
+  await ctx.close();
+});

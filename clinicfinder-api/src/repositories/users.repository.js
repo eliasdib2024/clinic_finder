@@ -1,6 +1,7 @@
 // users.repository.js – the only place that reads/writes the users table
 import { prisma } from '../config/prisma.js';
-import { like, skipTake, orderByOf } from '../utils/pagination.js';
+import { Prisma } from '../generated/prisma/client.ts';
+import { like, skipTake, orderByOf, ilikePattern } from '../utils/pagination.js';
 import { USER_PROFILE_INCLUDE } from './includes.js';
 import { recomputeDoctorRating, removeReviewNotifications, REVIEW_FOR_NOTIFICATION } from './reviews.repository.js';
 
@@ -168,7 +169,46 @@ const USER_SORTS = {
   email: (o) => ({ email: o }),
 };
 
+// The same filters as whereFrom(), as parameterized SQL (every value is a bound parameter)
+function sqlWhereFrom({ role, status, search }) {
+  const and = [];
+  if (role?.length) and.push(Prisma.sql`user_role::text IN (${Prisma.join(role)})`);
+  if (status) and.push(Prisma.sql`user_status::text = ${status}`);
+  if (search) {
+    const digits = phoneDigits(search);
+    const or = [
+      Prisma.sql`user_full_name ILIKE ${ilikePattern(search)}`,
+      Prisma.sql`user_email ILIKE ${ilikePattern(search)}`,
+      Prisma.sql`user_phone ILIKE ${ilikePattern(search)}`,
+      ...(digits.length >= 3 ? [Prisma.sql`user_phone ILIKE ${ilikePattern(digits)}`] : []),
+    ];
+    and.push(Prisma.sql`(${Prisma.join(or, ' OR ')})`);
+  }
+  return and.length ? Prisma.sql`WHERE ${Prisma.join(and, ' AND ')}` : Prisma.empty;
+}
+
+// Sorting by name: doctors are stored as "Dr. Karim Nassar", so the title is ignored ("Karim" sorts under K,
+// not every doctor under D), and capital letters do not matter. Done by the database, one page at a time.
+// (backslashes are doubled: the template's text reaches PostgreSQL as  '^\s*(dr\.?|د\.?)\s+')
+const NAME_KEY = Prisma.sql`lower(regexp_replace(user_full_name, '^\\s*(dr\\.?|د\\.?)\\s+', '', 'i'))`;
+
+async function listByName(filters, order, { page, pageSize }) {
+  const dir = order === 'desc' ? Prisma.raw('DESC') : Prisma.raw('ASC');
+  const rows = await prisma.$queryRaw`
+    SELECT user_id AS id FROM users ${sqlWhereFrom(filters)}
+    ORDER BY ${NAME_KEY} ${dir}, user_id ASC
+    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+  const ids = rows.map((r) => r.id);
+  const [found, total] = await prisma.$transaction([
+    prisma.user.findMany({ where: { id: { in: ids } }, include: USER_PROFILE_INCLUDE }),
+    prisma.user.count({ where: whereFrom(filters) }),
+  ]);
+  const byId = new Map(found.map((u) => [u.id, u]));
+  return { items: ids.map((id) => byId.get(id)).filter(Boolean), total };
+}
+
 export async function list({ sortBy = 'createdAt', order = 'desc', ...filters }, { page, pageSize }) {
+  if (sortBy === 'name') return listByName(filters, order, { page, pageSize });
   const where = whereFrom(filters);
   const [items, total] = await prisma.$transaction([
     prisma.user.findMany({

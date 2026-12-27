@@ -2009,4 +2009,9 @@ export default {
   "Showing {0} of {1} clinics: type a name or a town to narrow the list.": "يتم عرض {0} من أصل {1} عيادة: اكتب اسمًا أو بلدة لتضييق القائمة.",
   "{0} clinics found.": "تم العثور على {0} عيادة.",
   "Error 404 – Not found": "خطأ 404 – غير موجود",
+  // admin users: sort menu
+  "Name (Z–A)": "الاسم (ي–أ)",
+  "Newest first": "الأحدث أولًا",
+  "Oldest first": "الأقدم أولًا",
+  "Email (A–Z)": "البريد الإلكتروني (A–Z)",
 };

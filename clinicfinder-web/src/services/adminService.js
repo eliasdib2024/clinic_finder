@@ -49,8 +49,9 @@ export async function setVerification(doctorId, status, reason = '') {
 
 // ---------------- users ----------------
 /** One page of patients and doctors → { items, total, pagination } */
-export function listUsers({ role = 'all', status = 'all', q = '', page = 1, pageSize = 20 } = {}) {
-  return adminApi.listUsers({ role, status, q, page, pageSize });
+// sortBy: 'name' | 'createdAt' | 'email', order: 'asc' | 'desc' – sorted by the database
+export function listUsers({ role = 'all', status = 'all', q = '', sortBy, order, page = 1, pageSize = 20 } = {}) {
+  return adminApi.listUsers({ role, status, q, sortBy, order, page, pageSize });
 }
 
 /** Suspend or reactivate. Suspension cancels future bookings and ends sessions. */

@@ -344,7 +344,8 @@ describe('server-side lists', { skip: SKIP }, () => {
       const get = (q) => call('GET', `/users?${q}`, { token: t.admin });
       const people = await get('role=patient,doctor&pageSize=100');
       assert.ok(people.body.items.every((u) => u.role !== 'admin'));
-      assert.ok(sorted((await get('sortBy=name&pageSize=100')).body.items.map((u) => u.name.toLowerCase()), 'asc'));
+      // by name without the "Dr." title, capitals ignored (see tests/http.test.js)
+      assert.ok(sorted((await get('sortBy=name&pageSize=100')).body.items.map((u) => u.name.replace(/^\s*(dr\.?|د\.?)\s+/i, '').toLowerCase()), 'asc'));
       assert.ok(sorted((await get('sortBy=createdAt&order=asc&pageSize=100')).body.items.map((u) => u.createdAt), 'asc'));
       assert.deepEqual((await get('search=KHOURY&role=patient')).body.items.map((u) => u.name), ['Rana Khoury']);
       assert.deepEqual((await get('q=khoury&role=patient')).body.items.map((u) => u.name), ['Rana Khoury']);

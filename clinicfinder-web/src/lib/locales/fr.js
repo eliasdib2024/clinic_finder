@@ -2009,4 +2009,9 @@ export default {
   "Showing {0} of {1} clinics: type a name or a town to narrow the list.": "{0} cliniques affichées sur {1} : tapez un nom ou une ville pour affiner la liste.",
   "{0} clinics found.": "{0} cliniques trouvées.",
   "Error 404 – Not found": "Erreur 404 – Introuvable",
+  // admin users: sort menu
+  "Name (Z–A)": "Nom (Z–A)",
+  "Newest first": "Plus récents d’abord",
+  "Oldest first": "Plus anciens d’abord",
+  "Email (A–Z)": "E-mail (A–Z)",
 };

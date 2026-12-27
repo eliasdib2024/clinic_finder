@@ -116,13 +116,15 @@ function upsertUserCopy(db, apiUser) {
 export function mirrorUser(apiUser, { remember = true } = {}) {
   return request((db) => {
     const user = upsertUserCopy(db, apiUser);
-    // Reuse this tab's pointer if it already points to this user
-    const current = getToken();
-    if (!(current && db.sessions[current]?.userId === user.id)) {
-      const token = newId('tok');
-      db.sessions[token] = { userId: user.id, createdAt: new Date().toISOString(), remember };
-      setToken(token, remember);
+    // The pointer only says which user's copy this tab shows (the real sign-in is the HttpOnly cookie), so it
+    // is the same for the same user every time. A new random value on each /auth/me made two open tabs
+    // change it for each other without end (each change is a "storage" event in the other tab).
+    const token = `tok_api_${apiUser.id}`;   // the API id: the same in every tab (local ids are not)
+    const existing = db.sessions[token];
+    if (!existing || existing.remember !== remember) {
+      db.sessions[token] = { userId: user.id, createdAt: existing?.createdAt ?? new Date().toISOString(), remember };
     }
+    setToken(token, remember);   // writes nothing when it is already this value
     return publicUser(user);
   });
 }

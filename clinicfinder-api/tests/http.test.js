@@ -135,6 +135,40 @@ describe('HTTP behaviour', { skip: SKIP }, () => {
     });
   });
 
+  describe('admin users sorted by name, 10 per page', () => {
+    const plain = (n) => n.replace(/^\s*(dr\.?|د\.?)\s+/i, '').toLowerCase();
+    const collect = async (qs) => {
+      const all = []; let page = 1; let r;
+      do {
+        r = await call('GET', `/users?${qs}&sortBy=name&limit=10&page=${page}`, { token: t.admin });
+        assert.equal(r.status, 200, r.text);
+        assert.ok(r.body.items.length <= 10);
+        all.push(...r.body.items.map((u) => u.name));
+        page += 1;
+      } while (r.body.pagination.hasNextPage);
+      return { all, total: r.body.total };
+    };
+    test('A–Z ignores the "Dr." title and capital letters; pages never overlap; Z–A is the reverse', async () => {
+      const { all, total } = await collect('role=patient,doctor&order=asc');
+      assert.equal(all.length, total);
+      assert.equal(new Set(all).size, all.length, 'no name twice across pages');
+      const keys = all.map(plain);
+      assert.deepEqual(keys, [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+      assert.ok(all.some((n) => /^Dr\./.test(n)) && all.some((n) => !/^Dr\./.test(n)), 'doctors and patients mixed');
+      const firstDoctor = all.findIndex((n) => /^Dr\./.test(n));
+      assert.ok(firstDoctor > 0 || plain(all[0]) <= plain(all.find((n) => !/^Dr\./.test(n))), 'doctors are not all grouped under D');
+      const desc = await collect('role=patient,doctor&order=desc');
+      assert.deepEqual(desc.all.map(plain), [...keys].reverse().map((k) => k));
+    });
+    test('the name sort keeps the filters and search', async () => {
+      const docs = await collect('role=doctor&order=asc');
+      assert.ok(docs.all.every((n) => /^Dr\./.test(n)));
+      const r = await call('GET', '/users?search=haddad&sortBy=name&order=asc&limit=10', { token: t.admin });
+      assert.ok(r.body.total >= 2);
+      assert.ok(r.body.items.every((u) => /haddad/i.test(u.name) || /haddad/i.test(u.email)));
+    });
+  });
+
   describe('parameterized SQL: injection attempts are only text', () => {
     const attempts = ["' OR '1'='1", "'; DROP TABLE users; --", '%', '_', '\\', "1) OR (1=1", '" OR ""="'];
     test('search boxes', async () => {

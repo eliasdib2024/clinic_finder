@@ -12,6 +12,17 @@ import { formatLebanesePhone } from '../../lib/validators';
 
 const STATUS_TONE = { active: 'teal', suspended: 'rose', deactivated: 'slate' };
 
+// Sort choices → the API's sortBy / order (the database sorts; ties are broken by id so pages never overlap)
+const SORTS = {
+  'name-asc': { sortBy: 'name', order: 'asc', label: 'Name (A–Z)' },
+  'name-desc': { sortBy: 'name', order: 'desc', label: 'Name (Z–A)' },
+  newest: { sortBy: 'createdAt', order: 'desc', label: 'Newest first' },
+  oldest: { sortBy: 'createdAt', order: 'asc', label: 'Oldest first' },
+  'email-asc': { sortBy: 'email', order: 'asc', label: 'Email (A–Z)' },
+};
+const DEFAULT_SORT = 'name-asc';
+const PAGE_SIZE = 10;
+
 export default function AdminUsers() {
   useDocumentTitle(tx('Users'));
   const toast = useToast();
@@ -20,12 +31,23 @@ export default function AdminUsers() {
   const status = params.get('status') || 'all';
   const [q, setQ] = useState('');
   const page = Math.max(1, Number(params.get('page')) || 1);
+  const sort = SORTS[params.get('sort')] ? params.get('sort') : DEFAULT_SORT;
   const dq = useDebounce(q, 300);
   const [action, setAction] = useState(null);
-  // Role, status, search (name, email, phone) and the page are applied by the API – newest accounts first
-  const { data, loading, error, reload } = useAsync(() => listUsers({ role, status, q: dq, page, pageSize: 20 }), [role, status, dq, page]);
+  // Role, status, search (name, email, phone), sort and page are applied by the API: each page (‹ ›) asks for
+  // the next 10 users only – GET /users?page=2&pageSize=10&sortBy=name&order=asc…
+  const { sortBy, order } = SORTS[sort];
+  const { data, loading, error, reload } = useAsync(
+    () => listUsers({ role, status, q: dq, sortBy, order, page, pageSize: PAGE_SIZE }),
+    [role, status, dq, sortBy, order, page],
+  );
   // Changing a filter goes back to the first page
-  const setParam = (k, v) => { const n = new URLSearchParams(params); if (v && v !== 'all' && !(k === 'page' && v === '1')) n.set(k, v); else n.delete(k); if (k !== 'page') n.delete('page'); setParams(n, { replace: true }); };
+  const setParam = (k, v) => {
+    const n = new URLSearchParams(params);
+    if (v && v !== 'all' && !(k === 'page' && v === '1') && !(k === 'sort' && v === DEFAULT_SORT)) n.set(k, v); else n.delete(k);
+    if (k !== 'page') n.delete('page');
+    setParams(n, { replace: true });
+  };
   const firstSearch = useRef(true);
   useEffect(() => { if (firstSearch.current) { firstSearch.current = false; return; } if (params.get('page')) setParam('page', ''); /* eslint-disable-next-line */ }, [dq]);
   const items = data?.items ?? [];
@@ -56,6 +78,7 @@ export default function AdminUsers() {
       <div className="row wrap" style={{ '--gap': '10px' }}>
         <div className="grow" style={{ minWidth: 220, maxWidth: 420 }}><Input icon={Search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search name, email or phone')} aria-label={tx('Search users')} /></div>
         <Select aria-label={tx('Status')} value={status} onChange={(e) => setParam('status', e.target.value)} options={[{ value: 'all', label: 'Any status' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'deactivated', label: 'Deactivated' }]} style={{ width: 180 }} />
+        <Select aria-label={tx('Sort by')} value={sort} onChange={(e) => setParam('sort', e.target.value)} options={Object.entries(SORTS).map(([value, o]) => ({ value, label: o.label }))} style={{ width: 180 }} />
         {data && <span className="small muted">{tx(data.total === 1 ? '{0} user' : '{0} users', { 0: data.total })}</span>}
       </div>
       <section className="panel panel-flush" aria-live="polite" style={{ opacity: loading && data ? 0.6 : 1, transition: 'opacity .2s' }}>
