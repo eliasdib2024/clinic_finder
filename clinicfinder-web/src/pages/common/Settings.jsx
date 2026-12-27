@@ -206,9 +206,6 @@ function NotificationsTab() {
   return (
     <div className="stack" style={{ maxWidth: 620, '--gap': '0' }}>
       {rows.map(([k, label, desc]) => <div key={k} style={{ padding: '14px 0', borderBottom: '1px solid var(--mist)' }}><Switch label={label} description={desc} checked={!!n[k]} onChange={(c) => toggle(k, c)} /></div>)}
-      <p className="tiny muted" style={{ marginTop: 12 }}>{tx(
-        'Demo build: email and SMS delivery are simulated. In-app notifications always appear under the bell icon.'
-      )}</p>
     </div>
   );
 }

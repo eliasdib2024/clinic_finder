@@ -433,8 +433,6 @@ p { margin: 0; }
 .auth-card { width: 100%; max-width: 440px; margin: auto; padding: 24px 0; }
 .auth-card h1 { font-size: 30px; letter-spacing: -0.025em; }
 .auth-card .sub { color: var(--ink-3); margin-top: 8px; }
-.demo-box { border: 1px dashed var(--teal-200); background: var(--teal-50); border-radius: var(--r-md); padding: 14px; }
-.demo-box .row button { flex: 1; }
 @media (max-width: 900px) { .auth-shell { grid-template-columns: minmax(0, 1fr); } .auth-aside { display: none; } .auth-main { padding: 20px 18px; } }
 
 .code-inputs { display: flex; gap: 8px; justify-content: space-between; }

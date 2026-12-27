@@ -22,8 +22,7 @@ Requires Node 18+ (tested on Node 22).
 ### Accounts
 
 There are no built-in accounts. Sign in with the administrator created by the API's `npm run db:seed` (`ADMIN_EMAIL` /
-`ADMIN_PASSWORD` in the API's `.env`), and create patients and doctors with *Create an account*. For local testing the API
-can also add fictional, ready-to-book doctors: `npm run test-doctors:add` in clinicfinder-api.
+`ADMIN_PASSWORD` in the API's `.env`), and create patients and doctors with *Create an account*.
 
 ---
 
@@ -230,17 +229,7 @@ tx('{0} doctors found', { 0: total })
 
 **Adding a string:** write it in English inside `tx()`, then add the same key with its translation to both `fr.js` and `ar.js`.
 
-**Checking coverage:**
-
-```bash
-# Pseudo-localization: lists any visible text that doesn't go through tx()
-node scripts/i18n-audit.mjs pseudo
-# Lists text that is identical in English and French (or Arabic), i.e. probably untranslated
-node scripts/i18n-audit.mjs fr
-node scripts/i18n-audit.mjs ar
-```
-
-The audit expects the dev server on port 5173 and Chrome at `/usr/bin/google-chrome` (or `CHROME_PATH`). You can also turn on pseudo mode by hand with `localStorage.clinicfinder_pseudo = '1'`, which wraps every translated string in ⟦…⟧.
+**Checking coverage:** turn on pseudo mode with `localStorage.clinicfinder_pseudo = '1'`, which wraps every translated string in ⟦…⟧.
 
 ## Accessibility
 

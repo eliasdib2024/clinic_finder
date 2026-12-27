@@ -38,8 +38,7 @@ export default function PrescriptionPage() {
   const sendEmail = async () => {
     const r = await emailPrescription(data.id, { language: mailLang });
     toast.success(tx('Prescription sent'), {
-      body: r.demo ? tx('Demo mode: no email is sent. {0} was notified in the app.', { 0: data.patient.name })
-        : tx('Emailed to {0} as {1}.', { 0: r.sentTo, 1: r.fileName }),
+      body: tx('Emailed to {0} as {1}.', { 0: r.sentTo, 1: r.fileName }),
     });
   };
   const copy = async () => { try { await navigator.clipboard.writeText(data.code); toast.success(tx('Code copied'), { body: data.code }); } catch { toast.info(data.code); } };

@@ -40,8 +40,7 @@ export default function ForgotPassword() {
       const res = await forgotPassword(email);
       setStep(1); setCode(''); setErrors({}); setResetToken(''); setAttemptsLeft(MAX_ATTEMPTS);
       setCooldown(res.resendAfterSeconds ?? 30);
-      if (res.demoCode) toast.info(tx('Demo: your reset code'), { body: tx('A real server would email this code.'), code: res.demoCode });
-      else if (resend) toast.info(tx('A new code is on its way'), { body: tx('Only the latest code works.') });
+      if (resend) toast.info(tx('A new code is on its way'), { body: tx('Only the latest code works.') });
       else toast.info(tx('Check your inbox'), { body: tx('If an account exists for this email, a code is on its way.') });
     } catch (e2) {
       if (resend) setErrors({ code: e2.message }); else setErrors({ email: e2.fields?.email || e2.message });

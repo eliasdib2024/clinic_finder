@@ -56,9 +56,6 @@ export default function VerifyPrescription() {
       {error && param && !busy && (
         <div className="banner danger" style={{ marginTop: 20 }} role="alert"><ShieldX aria-hidden /><div><strong>{tx('Not verified')}</strong>{error}{' '}{tx('Check the code and try again, or contact the prescribing doctor.')}</div></div>
       )}
-      <p className="small muted" style={{ marginTop: 20 }}>{tx(
-        'Demo tip: sign in as the demo patient and open any prescription to find a real code.'
-      )}</p>
     </div>
   );
 }
