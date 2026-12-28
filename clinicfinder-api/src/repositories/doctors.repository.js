@@ -15,12 +15,14 @@ const DOCTOR_WITH_USER = {
   reviewedBy: { select: { id: true, fullName: true } },
 };
 
-// Creates the user row and the doctor row in ONE statement (both or neither)
-export const createWithUser = (user, doctor) =>
-  prisma.user.create({
+// Creates the user row and the doctor row in ONE statement (both or neither), then reads the full profile
+export async function createWithUser(user, doctor) {
+  const { id } = await prisma.user.create({
     data: { ...user, role: 'doctor', doctor: { create: doctor } },
-    include: USER_PROFILE_INCLUDE,
+    select: { id: true },
   });
+  return prisma.user.findUnique({ where: { id }, include: USER_PROFILE_INCLUDE });
+}
 
 // exceptDoctorId: when a doctor re-submits, their own license does not count as "taken"
 export const existsByLicense = async (license, exceptDoctorId) =>
@@ -64,7 +66,7 @@ export async function list({ verification, q, specialtyId, sortBy = 'submittedAt
     ...(q && { OR: [{ user: { fullName: like(q) } }, { user: { email: like(q) } }, { license: like(q) }] }),
   };
   const where = { ...base, ...(verification && { verificationStatus: verification }) };
-  const [items, total, groups] = await prisma.$transaction([
+  const [items, total, groups] = await Promise.all([
     prisma.doctor.findMany({ where, include: DOCTOR_WITH_USER, orderBy: orderByOf(APPLICATION_SORTS, sortBy, order), ...skipTake({ page, pageSize }) }),
     prisma.doctor.count({ where }),
     prisma.doctor.groupBy({ by: ['verificationStatus'], where: base, _count: { _all: true }, orderBy: { verificationStatus: 'asc' } }),
@@ -76,4 +78,7 @@ export async function list({ verification, q, specialtyId, sortBy = 'submittedAt
 
 export const findById = (id) => prisma.doctor.findUnique({ where: { id }, include: DOCTOR_WITH_USER });
 
-export const update = (id, data) => prisma.doctor.update({ where: { id }, data, include: DOCTOR_WITH_USER });
+export async function update(id, data) {
+  await prisma.doctor.update({ where: { id }, data, select: { id: true } });
+  return prisma.doctor.findUnique({ where: { id }, include: DOCTOR_WITH_USER });
+}

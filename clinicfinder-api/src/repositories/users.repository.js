@@ -199,7 +199,7 @@ async function listByName(filters, order, { page, pageSize }) {
     ORDER BY ${NAME_KEY} ${dir}, user_id ASC
     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
   const ids = rows.map((r) => r.id);
-  const [found, total] = await prisma.$transaction([
+  const [found, total] = await Promise.all([
     prisma.user.findMany({ where: { id: { in: ids } }, include: USER_PROFILE_INCLUDE }),
     prisma.user.count({ where: whereFrom(filters) }),
   ]);
@@ -210,7 +210,7 @@ async function listByName(filters, order, { page, pageSize }) {
 export async function list({ sortBy = 'createdAt', order = 'desc', ...filters }, { page, pageSize }) {
   if (sortBy === 'name') return listByName(filters, order, { page, pageSize });
   const where = whereFrom(filters);
-  const [items, total] = await prisma.$transaction([
+  const [items, total] = await Promise.all([
     prisma.user.findMany({
       where, include: USER_PROFILE_INCLUDE, orderBy: orderByOf(USER_SORTS, sortBy, order), ...skipTake({ page, pageSize }),
     }),
@@ -219,8 +219,11 @@ export async function list({ sortBy = 'createdAt', order = 'desc', ...filters },
   return { items, total };
 }
 
-export const update = (id, data) =>
-  prisma.user.update({ where: { id }, data, include: USER_PROFILE_INCLUDE });
+// Saves the change, then reads the full profile (see the note in config/prisma.js)
+export async function update(id, data) {
+  await prisma.user.update({ where: { id }, data, select: { id: true } });
+  return prisma.user.findUnique({ where: { id }, include: USER_PROFILE_INCLUDE });
+}
 
 export const remove = (id) => prisma.user.delete({ where: { id } });
 
@@ -233,10 +236,9 @@ export const remove = (id) => prisma.user.delete({ where: { id } });
  */
 export function eraseAccount(id) {
   return prisma.$transaction(async (tx) => {
-    const [patient, doctor] = await Promise.all([
-      tx.patient.findUnique({ where: { userId: id }, select: { id: true } }),
-      tx.doctor.findUnique({ where: { userId: id }, select: { id: true } }),
-    ]);
+    // one after the other: a transaction has ONE connection, which runs one query at a time
+    const patient = await tx.patient.findUnique({ where: { userId: id }, select: { id: true } });
+    const doctor = await tx.doctor.findUnique({ where: { userId: id }, select: { id: true } });
     const mine = { OR: [...(patient ? [{ patientId: patient.id }] : []), ...(doctor ? [{ doctorId: doctor.id }] : [])] };
     let prescriptions = 0;
     let appointments = 0;

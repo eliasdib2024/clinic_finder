@@ -71,7 +71,7 @@ export async function list(user, { q, doctorId, patientId, medication, dateFrom,
   if (dateFrom || dateTo) and.push({ date: { ...(dateFrom && { gte: toDbDate(dateFrom) }), ...(dateTo && { lte: toDbDate(dateTo) }) } });
   const where = { AND: and };
 
-  const [rows, total, doctors] = await prisma.$transaction([
+  const [rows, total, doctors] = await Promise.all([
     prisma.prescription.findMany({ where, include: INCLUDE, orderBy: orderByOf(PRESCRIPTION_SORTS, sortBy, order), ...skipTake({ page, pageSize }) }),
     prisma.prescription.count({ where }),
     prisma.doctor.findMany({

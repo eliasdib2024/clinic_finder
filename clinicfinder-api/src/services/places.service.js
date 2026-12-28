@@ -79,7 +79,8 @@ async function checkCityName(governorateId, name, id) {
 export async function createCity(governorateId, { name, location }) {
   if (!(await prisma.governorate.findUnique({ where: { id: governorateId } }))) throw notFound('Governorate');
   await checkCityName(governorateId, name);
-  const c = await prisma.city.create({ data: { governorateId, name, latitude: location.latitude, longitude: location.longitude }, include: USAGE });
+  const { id } = await prisma.city.create({ data: { governorateId, name, latitude: location.latitude, longitude: location.longitude }, select: { id: true } });
+  const c = await prisma.city.findUnique({ where: { id }, include: USAGE });
   await activity.logActivity('City “{0}” added', 'catalog', { 0: name });
   return toCity(c);
 }
@@ -91,11 +92,12 @@ export async function updateCity(id, { name, governorateId, location }) {
   const gid = governorateId ?? c.governorateId;
   if (!(await prisma.governorate.findUnique({ where: { id: gid } }))) throw validationFailed('CITY_UNKNOWN_GOVERNORATE', [{ field: 'governorateId', message: 'Choose a governorate.' }]);
   await checkCityName(gid, name, id);
-  const updated = await prisma.city.update({
+  await prisma.city.update({
     where: { id },
     data: { name, governorateId: gid, ...(location && { latitude: location.latitude, longitude: location.longitude }) },
-    include: USAGE,
+    select: { id: true },
   });
+  const updated = await prisma.city.findUnique({ where: { id }, include: USAGE });
   await activity.logActivity('City “{0}” updated', 'catalog', { 0: name });
   return toCity(updated);
 }

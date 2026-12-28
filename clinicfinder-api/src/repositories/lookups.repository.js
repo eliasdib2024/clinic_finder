@@ -6,7 +6,7 @@ const byName = { orderBy: { name: 'asc' } };
 
 export async function findAll() {
   // Small reference lists only. Clinics (several hundred) are NOT here: they are searched page by page (findClinics).
-  const [specialties, governorates, insurances, bloodTypes, languages, genders, clinicTypes, medications, frequencies] = await prisma.$transaction([
+  const [specialties, governorates, insurances, bloodTypes, languages, genders, clinicTypes, medications, frequencies] = await Promise.all([
     prisma.specialty.findMany(byName),
     prisma.governorate.findMany({ orderBy: { id: 'asc' }, include: { cities: { orderBy: { name: 'asc' } } } }),
     prisma.insurance.findMany(byName),
@@ -27,7 +27,7 @@ export async function findClinics({ q, governorateId, cityId, page, pageSize }) 
   if (cityId) and.push({ cityId });
   else if (governorateId) and.push({ city: { governorateId } });
   const where = { AND: and };
-  const [rows, total] = await prisma.$transaction([
+  const [rows, total] = await Promise.all([
     prisma.clinic.findMany({
       where, include: { clinicType: true, city: { include: { governorate: true } } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }], ...skipTake({ page, pageSize }),

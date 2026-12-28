@@ -33,15 +33,15 @@ export const findById = (id) => prisma.review.findUnique({ where: { id }, includ
 export function upsert(patientId, doctorId, { rating, comment }) {
   return prisma.$transaction(async (tx) => {
     const existing = await tx.review.findUnique({ where: { patientId_doctorId: { patientId, doctorId } }, select: { id: true } });
-    const review = await tx.review.upsert({
+    const { id } = await tx.review.upsert({
       where: { patientId_doctorId: { patientId, doctorId } },
       create: { patientId, doctorId, rating, comment },
       update: { rating, comment },                 // an edited review keeps its moderation state
-      include: REVIEW_INCLUDE,
+      select: { id: true },
     });
     const score = await recomputeDoctorRating(tx, doctorId);
-    return { review, created: !existing, score };
-  });
+    return { id, created: !existing, score };
+  }).then(async ({ id, ...rest }) => ({ review: await findById(id), ...rest }));   // full review read after the commit
 }
 
 /**
@@ -94,16 +94,16 @@ export function remove(patientId, doctorId) {
 
 export function setHidden(id, hidden, reason) {
   return prisma.$transaction(async (tx) => {
-    const review = await tx.review.update({ where: { id }, data: { hidden, hiddenReason: hidden ? reason : null }, include: REVIEW_INCLUDE });
-    const score = await recomputeDoctorRating(tx, review.doctorId);
-    return { review, score };
-  });
+    const { doctorId } = await tx.review.update({ where: { id }, data: { hidden, hiddenReason: hidden ? reason : null }, select: { doctorId: true } });
+    const score = await recomputeDoctorRating(tx, doctorId);
+    return { score };
+  }).then(async ({ score }) => ({ review: await findById(id), score }));   // full review read after the commit
 }
 
 /** Visible reviews of a doctor (newest first) + the star distribution */
 export async function forDoctor(doctorId, { page, pageSize, includeHidden = false }) {
   const where = { doctorId, ...(includeHidden ? {} : { hidden: false }) };
-  const [items, total, groups] = await prisma.$transaction([
+  const [items, total, groups] = await Promise.all([
     prisma.review.findMany({ where, include: REVIEW_INCLUDE, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
     prisma.review.count({ where }),
     prisma.review.groupBy({ by: ['rating'], where: { doctorId, hidden: false }, _count: { _all: true }, orderBy: { rating: 'desc' } }),
@@ -126,7 +126,7 @@ export async function list({ hidden, q, rating, sortBy = 'createdAt', order = 'd
       { patient: { user: { fullName: like(q) } } },
     ] }),
   };
-  const [items, total] = await prisma.$transaction([
+  const [items, total] = await Promise.all([
     prisma.review.findMany({ where, include: REVIEW_INCLUDE, orderBy: orderByOf(REVIEW_SORTS, sortBy, order, { id: 'desc' }), ...skipTake({ page, pageSize }) }),
     prisma.review.count({ where }),
   ]);

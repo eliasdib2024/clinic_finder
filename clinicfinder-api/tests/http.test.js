@@ -169,6 +169,22 @@ describe('HTTP behaviour', { skip: SKIP }, () => {
     });
   });
 
+  describe('page size: pageSize or limit, on every list', () => {
+    test('limit=3 and pageSize=3 give the same page of 3', async () => {
+      const doctorId = (await call('GET', '/directory/doctors?pageSize=1')).body.items[0].id;
+      const lists = [['/appointments', t.patient], ['/prescriptions', t.patient], ['/doctors/me/patients', t.doctor],
+        ['/reviews/received', t.doctor], ['/users', t.admin], ['/doctors', t.admin], ['/admin/clinics', t.admin], ['/reviews', t.admin],
+        ['/directory/doctors', undefined], [`/directory/doctors/${doctorId}/reviews`, undefined], ['/lookups/clinics', undefined]];
+      for (const [path, token] of lists) {
+        const a = await call('GET', `${path}?page=1&limit=3`, { token });
+        const b = await call('GET', `${path}?page=1&pageSize=3`, { token });
+        assert.equal(a.status, 200, `${path}?limit=3: ${a.text.slice(0, 200)}`);
+        assert.equal(a.body.pagination.pageSize, 3, path);
+        assert.deepEqual(a.body, b.body, path);
+      }
+    });
+  });
+
   describe('parameterized SQL: injection attempts are only text', () => {
     const attempts = ["' OR '1'='1", "'; DROP TABLE users; --", '%', '_', '\\', "1) OR (1=1", '" OR ""="'];
     test('search boxes', async () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, pagination, search, sortBy, order } from './common.schemas.js';
+import { id, paginationOf, withPageSize, search, sortBy, order } from './common.schemas.js';
 
 // PUT /reviews/doctors/:doctorId – write or change my review of a doctor
 export const reviewBody = z.object({
@@ -12,21 +12,19 @@ export const reviewBody = z.object({
 export const doctorIdParams = z.object({ doctorId: id });
 
 // GET /directory/doctors/:id/reviews
-export const publicReviewsQuery = z.object({
-  page: pagination.page,
-  pageSize: z.coerce.number().int().min(1).max(50).default(5),
-}).strict();
+// (page + pageSize, or page + limit – the same thing, like every other list)
+export const publicReviewsQuery = z.object({ ...paginationOf(50) }).strict().transform(withPageSize(5));
 
 // GET /reviews/received (doctor) and GET /reviews (admin)
-export const receivedQuery = z.object({ ...pagination }).strict();
+export const receivedQuery = z.object({ ...paginationOf(100) }).strict().transform(withPageSize(20));
 export const adminReviewsQuery = z.object({
   hidden: z.enum(['true', 'false'], { error: 'Use true or false.' }).transform((v) => v === 'true').optional(),
   q: search,
   rating: z.coerce.number({ error: 'Choose a rating from 1 to 5.' }).int('Choose a rating from 1 to 5.').min(1, 'Choose a rating from 1 to 5.').max(5, 'Choose a rating from 1 to 5.').optional(),
   sortBy: sortBy(['createdAt', 'rating']).default('createdAt'),
   order: order.default('desc'),
-  ...pagination,
-}).strict();
+  ...paginationOf(100),
+}).strict().transform(withPageSize(20));
 
 // PATCH /reviews/:id/visibility (admin)
 export const visibilityBody = z.object({

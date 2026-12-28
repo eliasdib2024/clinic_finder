@@ -101,7 +101,7 @@ export async function listClinics({ q, governorateId, cityId, typeId, hasLocatio
   if (hasLocation === false) and.push(NO_PIN);
   if (hasLocation === true) and.push({ latitude: { not: null }, longitude: { not: null } });
   const where = { AND: and };
-  const [rows, total, withoutLocation] = await prisma.$transaction([
+  const [rows, total, withoutLocation] = await Promise.all([
     prisma.clinic.findMany({ where, include: CLINIC_INCLUDE, orderBy: orderByOf(CLINIC_SORTS, sortBy, order), ...skipTake({ page, pageSize }) }),
     prisma.clinic.count({ where }),
     prisma.clinic.count({ where: NO_PIN }),
@@ -128,7 +128,8 @@ const clinicData = (d) => ({
 
 export async function createClinic(data) {
   await checkClinic(data);
-  const c = await prisma.clinic.create({ data: clinicData(data), include: CLINIC_INCLUDE });
+  const { id } = await prisma.clinic.create({ data: clinicData(data), select: { id: true } });
+  const c = await prisma.clinic.findUnique({ where: { id }, include: CLINIC_INCLUDE });
   await activity.logActivity('Clinic “{0}” was created', 'clinic', { 0: c.name });
   return toClinicDto(c);
 }
@@ -136,7 +137,8 @@ export async function createClinic(data) {
 export async function updateClinic(id, data) {
   if (!(await prisma.clinic.findUnique({ where: { id } }))) throw notFound('Clinic');
   await checkClinic(data, id);
-  const c = await prisma.clinic.update({ where: { id }, data: clinicData(data), include: CLINIC_INCLUDE });
+  await prisma.clinic.update({ where: { id }, data: clinicData(data), select: { id: true } });
+  const c = await prisma.clinic.findUnique({ where: { id }, include: CLINIC_INCLUDE });
   // doctors who practise here follow the clinic's town (city and governorate filters)
   await prisma.doctor.updateMany({ where: { clinicId: id }, data: { cityId: c.cityId } });
   await activity.logActivity('Clinic “{0}” was updated', 'clinic', { 0: c.name });

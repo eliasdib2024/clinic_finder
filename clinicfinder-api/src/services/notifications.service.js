@@ -6,7 +6,7 @@ const toDto = (n) => ({ id: n.id, title: n.title, body: n.body ?? '', vars: n.va
 
 /** The 40 most recent, and how many are unread */
 export async function list(userId) {
-  const [items, unread] = await prisma.$transaction([
+  const [items, unread] = await Promise.all([
     prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 40 }),
     prisma.notification.count({ where: { userId, read: false } }),
   ]);
