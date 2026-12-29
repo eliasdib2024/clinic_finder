@@ -7,5 +7,8 @@ export default defineConfig({
     path: "prisma/migrations",
     seed: "node prisma/seed.js",
   },
-  datasource: { url: env("DATABASE_URL") },
+  // The Prisma CLI (migrate, studio) has its own SSL options: on AWS RDS it is given MIGRATE_DATABASE_URL
+  // (…?sslmode=require&sslcert=<CA bundle>&sslaccept=strict), while the API itself uses DATABASE_URL
+  // (…?sslmode=verify-full&sslrootcert=<CA bundle>). Locally both are the same: leave MIGRATE_DATABASE_URL unset.
+  datasource: { url: process.env.MIGRATE_DATABASE_URL || env("DATABASE_URL") },
 });

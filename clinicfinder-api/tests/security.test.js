@@ -114,6 +114,41 @@ describe('browser security', { skip: SKIP }, () => {
     });
   });
 
+  describe('secrets never leave the server', () => {
+    // field names that must never appear in any answer (password hashes, one-time codes, session ids…)
+    const FORBIDDEN = /"(passwordHash|password|resetCode|resetCodeExpiry|resetToken|emailVerificationCode|sessionId|sessionLastSeenAt|pepper|secret|jwtSecret|smtpPass|databaseUrl)"\s*:/i;
+    test('no answer for any role contains a password hash, a code, a session id or a server secret', async () => {
+      const { login } = await import('./helpers.js');
+      const who = { patient: await login('rana'), doctor: await login('karim'), admin: await login('e2e.admin') };
+      const paths = {
+        patient: ['/auth/me', '/appointments', '/prescriptions', '/notifications', '/reviews/mine'],
+        doctor: ['/auth/me', '/doctors/me', '/doctors/me/patients', '/appointments', '/prescriptions', '/reviews/received'],
+        admin: ['/auth/me', '/users', '/doctors?verification=pending', '/admin/clinics', '/admin/stats', '/reviews', '/admin/catalog'],
+        public: ['/lookups', '/lookups/clinics', '/directory/doctors'],
+      };
+      const first = await call('GET', '/users?pageSize=1', { token: who.admin });
+      paths.admin.push(`/users/${first.body.items[0].id}`);
+      for (const [role, list] of Object.entries(paths)) {
+        for (const path of list) {
+          const r = await call('GET', path, { token: who[role] });
+          assert.equal(r.status, 200, `${role} ${path}: ${r.text.slice(0, 200)}`);
+          assert.doesNotMatch(r.text, FORBIDDEN, `${role} ${path}`);
+          assert.ok(!r.text.includes(config.jwt.secret) && !r.text.includes(config.password.pepper), `${role} ${path}`);
+        }
+      }
+      const signIn = await call('POST', '/auth/login', { body: { email: EMAIL, password: PASSWORD } });
+      assert.doesNotMatch(signIn.text, FORBIDDEN);
+    });
+    test('a server error says nothing about the server (no stack, SQL, file names)', async () => {
+      const { apiBase } = await import('./helpers.js');
+      const health = await (await fetch(apiBase().replace('/api/v1', '/health'))).json();
+      assert.deepEqual(Object.keys(health).sort(), ['status', 'uptime']);
+      const bad = await call('POST', '/auth/login', { raw: '{"email": ' });   // broken JSON
+      assert.equal(bad.status, 400);
+      assert.doesNotMatch(bad.text, /node_modules|\.js:\d+|at [A-Za-z]+ \(|SELECT |prisma/i);
+    });
+  });
+
   describe('XSS', () => {
     test('a script typed into a name is stored as text and sent back as JSON only, never as HTML', async () => {
       const { token } = await signIn();

@@ -43,6 +43,9 @@ const { COOKIE_NAME } = await import('../src/utils/auth-cookie.js').catch(() => 
 const csrfOf = new Map();
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/** http://127.0.0.1:<port>/api/v1 of the running test server */
+export const apiBase = () => base;
+
 /** The sign-in token from a response's Set-Cookie header (null when none / cleared). */
 export function tokenFrom(res) {
   for (const c of res.headers.getSetCookie?.() ?? []) {

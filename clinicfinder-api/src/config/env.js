@@ -16,6 +16,20 @@ const schema = z.object({
   // How many proxies (load balancers) sit in front of the API. 0 = none: X-Forwarded-For is ignored.
   // Set 1 only on AWS behind the load balancer, so rate limits see the real client IP.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  // Behind CloudFront: the secret value CloudFront adds to every request it forwards (custom origin header
+  // X-Origin-Verify). Requests without it are refused, so nobody can reach the server around CloudFront.
+  ORIGIN_VERIFY_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
+
+  // Capacity (see src/server.js and src/middleware/overload.js)
+  //  WEB_CONCURRENCY: worker processes. Empty = one per CPU core (2 on t4g.micro / t4g.small).
+  //  DB_POOL_MAX: database connections per worker. Workers × DB_POOL_MAX must stay under the database's
+  //    limit (about 80 on db.t4g.micro); keep room for migrations and your own psql session.
+  //  MAX_IN_FLIGHT: requests one worker handles at once; more get 503 "busy" instead of slowing everyone.
+  //  MAX_EVENT_LOOP_DELAY_MS: a worker this far behind answers 503 until it catches up.
+  WEB_CONCURRENCY: z.coerce.number().int().min(1).max(32).optional(),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  MAX_IN_FLIGHT: z.coerce.number().int().min(5).max(10000).default(50),
+  MAX_EVENT_LOOP_DELAY_MS: z.coerce.number().int().min(50).max(10000).default(400),
 
   // Password hashing: bcrypt cost + a secret "pepper" mixed into every password before hashing.
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
@@ -64,6 +78,20 @@ const schema = z.object({
       if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'required when MAIL_TRANSPORT=smtp' });
     }
   }
+  // Secrets copied from .env.example are public (they are in the repository): never accept them in production
+  const placeholder = (v) => !v || /^(replace-with|change[-_ ]?me|your[-_.])/i.test(v) || /^abcd ?efgh ?ijkl ?mnop$/.test(v);
+  if (env.NODE_ENV === 'production') {
+    for (const key of ['JWT_SECRET', 'PASSWORD_PEPPER']) {
+      if (placeholder(env[key])) ctx.addIssue({ code: 'custom', path: [key], message: 'still the example value: generate a new random secret (see README)' });
+    }
+    if (env.MAIL_TRANSPORT === 'smtp' && placeholder(env.SMTP_PASS)) ctx.addIssue({ code: 'custom', path: ['SMTP_PASS'], message: 'still the example value' });
+    if (env.ADMIN_PASSWORD === 'Change-Me-Now#2026') ctx.addIssue({ code: 'custom', path: ['ADMIN_PASSWORD'], message: 'still the example value' });
+    if (/:(password|change_me|postgres)@/.test(env.DATABASE_URL)) ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'uses an example / default database password' });
+    if (env.JWT_SECRET && env.JWT_SECRET === env.PASSWORD_PEPPER) ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'must be different from PASSWORD_PEPPER' });
+    if (/localhost|127\.0\.0\.1/.test(env.APP_URL)) ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must be the public website address (e.g. https://dxxxx.cloudfront.net)' });
+    if (env.CORS_ORIGIN.split(',').some((o) => /localhost|127\.0\.0\.1/.test(o))) ctx.addIssue({ code: 'custom', path: ['CORS_ORIGIN'], message: 'must be the public website address (e.g. https://dxxxx.cloudfront.net)' });
+    if (!env.ORIGIN_VERIFY_SECRET) ctx.addIssue({ code: 'custom', path: ['ORIGIN_VERIFY_SECRET'], message: 'required in production: the secret CloudFront sends in X-Origin-Verify (see deploy/AWS-DEPLOYMENT.md)' });
+  }
   if (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'console') {
     ctx.addIssue({ code: 'custom', path: ['MAIL_TRANSPORT'], message: 'must be smtp in production (console only prints emails)' });
   }
@@ -78,6 +106,10 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+if (env.NODE_ENV !== 'production' && env.JWT_SECRET === env.PASSWORD_PEPPER) {
+  console.warn('Warning: JWT_SECRET and PASSWORD_PEPPER are the same. Use two different secrets (required in production).');
+}
+
 export const config = Object.freeze({
   nodeEnv: env.NODE_ENV,
   isProduction: env.NODE_ENV === 'production',
@@ -86,6 +118,13 @@ export const config = Object.freeze({
   logLevel: env.LOG_LEVEL,
   databaseUrl: env.DATABASE_URL,
   trustProxy: env.TRUST_PROXY,
+  originVerifySecret: env.ORIGIN_VERIFY_SECRET ?? null,
+  capacity: {
+    workers: env.WEB_CONCURRENCY ?? null,
+    dbPoolMax: env.DB_POOL_MAX,
+    maxInFlight: env.MAX_IN_FLIGHT,
+    maxEventLoopDelayMs: env.MAX_EVENT_LOOP_DELAY_MS,
+  },
   corsOrigins: env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
   password: { rounds: env.BCRYPT_ROUNDS, pepper: env.PASSWORD_PEPPER },
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN, rememberExpiresIn: env.JWT_REMEMBER_EXPIRES_IN },

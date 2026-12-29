@@ -1,8 +1,16 @@
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { HttpError } from '../errors/http-error.js';
+import cluster from 'node:cluster';
+import { ClusterMemoryStoreWorker } from '@express-rate-limit/cluster-memory-store';
 import { config } from '../config/env.js';
 
 const tooMany = (code, message) => (req, res, next) => next(new HttpError(429, code, message));
+// On the server the API runs as several worker processes (src/server.js). Their counts are kept in ONE place,
+// the main process, so "10 attempts" means 10 for the whole server, not 10 per worker.
+// Run as a single process (locally, tests), each limiter keeps its own counts in memory.
+// More than one server later (load balancer) → replace this with a shared store such as Redis.
+const sharedStore = (name) => (cluster.isWorker ? new ClusterMemoryStoreWorker({ prefix: `${name}:` }) : undefined);
+
 const common = { standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest };
 
 // Sign-in protection – only FAILED attempts are counted (a correct password never uses up the allowance).
@@ -18,6 +26,7 @@ const onlyWrongCredentials = { skipSuccessfulRequests: true, requestWasSuccessfu
 
 const loginAccountLimiter = rateLimit({
   ...common,
+  store: sharedStore('loginAccountLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   ...onlyWrongCredentials,
@@ -27,6 +36,7 @@ const loginAccountLimiter = rateLimit({
 
 const loginNetworkLimiter = rateLimit({
   ...common,
+  store: sharedStore('loginNetworkLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 50,
   ...onlyWrongCredentials,
@@ -40,6 +50,7 @@ export const loginLimiter = [loginNetworkLimiter, loginAccountLimiter];
 // Stops mass account creation: 10 NEW accounts per hour per IP (a form with mistakes is not counted)
 export const signupLimiter = rateLimit({
   ...common,
+  store: sharedStore('signupLimiter'),
   windowMs: 60 * 60 * 1000,
   limit: 10,
   skipFailedRequests: true,
@@ -50,6 +61,7 @@ export const signupLimiter = rateLimit({
 // Requests for a reset code: 10 per 15 minutes per IP …
 export const forgotPasswordIpLimiter = rateLimit({
   ...common,
+  store: sharedStore('forgotPasswordIpLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   handler: tooMany('PASSWORD_RESET_REQUEST_RATE_LIMITED', 'Too many reset requests from this network. Please wait 15 minutes and try again.'),
@@ -59,6 +71,7 @@ export const forgotPasswordIpLimiter = rateLimit({
 // Runs after validation, so req.body.email is already trimmed and lower-cased.
 export const forgotPasswordEmailLimiter = rateLimit({
   ...common,
+  store: sharedStore('forgotPasswordEmailLimiter'),
   windowMs: 60 * 60 * 1000,
   limit: 5,
   keyGenerator: (req) => `forgot:${req.body.email}`,
@@ -68,6 +81,7 @@ export const forgotPasswordEmailLimiter = rateLimit({
 // Code checks: 20 wrong codes per 15 minutes per IP, on top of the 5 attempts each code allows
 export const verifyResetCodeLimiter = rateLimit({
   ...common,
+  store: sharedStore('verifyResetCodeLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 20,
   skipSuccessfulRequests: true,
@@ -77,6 +91,7 @@ export const verifyResetCodeLimiter = rateLimit({
 // Setting the new password: 10 tries per 15 minutes per IP
 export const resetPasswordLimiter = rateLimit({
   ...common,
+  store: sharedStore('resetPasswordLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
@@ -87,6 +102,7 @@ export const resetPasswordLimiter = rateLimit({
 // Code checks: 20 wrong codes per 15 minutes per account, on top of the 5 attempts each code allows
 export const verifyEmailLimiter = rateLimit({
   ...common,
+  store: sharedStore('verifyEmailLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 20,
   skipSuccessfulRequests: true,
@@ -99,6 +115,7 @@ export const verifyEmailLimiter = rateLimit({
 // "Resend" too early does not use up the hour's allowance.
 export const resendVerificationLimiter = rateLimit({
   ...common,
+  store: sharedStore('resendVerificationLimiter'),
   windowMs: 60 * 60 * 1000,
   limit: 5,
   skipFailedRequests: true,
@@ -109,6 +126,7 @@ export const resendVerificationLimiter = rateLimit({
 // Settings → change password: 10 wrong current passwords per 15 minutes per account
 export const changePasswordLimiter = rateLimit({
   ...common,
+  store: sharedStore('changePasswordLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
@@ -119,6 +137,7 @@ export const changePasswordLimiter = rateLimit({
 // Settings → delete my account: 10 wrong passwords per 15 minutes per account
 export const deleteAccountLimiter = rateLimit({
   ...common,
+  store: sharedStore('deleteAccountLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
@@ -130,6 +149,7 @@ export const deleteAccountLimiter = rateLimit({
 // and 30 emails per hour per doctor
 const emailPrescriptionOneLimiter = rateLimit({
   ...common,
+  store: sharedStore('emailPrescriptionOneLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 3,
   skipFailedRequests: true,
@@ -138,6 +158,7 @@ const emailPrescriptionOneLimiter = rateLimit({
 });
 const emailPrescriptionDoctorLimiter = rateLimit({
   ...common,
+  store: sharedStore('emailPrescriptionDoctorLimiter'),
   windowMs: 60 * 60 * 1000,
   limit: 30,
   skipFailedRequests: true,
@@ -150,6 +171,7 @@ export const emailPrescriptionLimiter = [emailPrescriptionDoctorLimiter, emailPr
 // so nobody can try codes one after another to find other people's prescriptions
 export const verifyPrescriptionLimiter = rateLimit({
   ...common,
+  store: sharedStore('verifyPrescriptionLimiter'),
   windowMs: 15 * 60 * 1000,
   limit: 30,
   skipSuccessfulRequests: true,

@@ -21,6 +21,20 @@ function fromPrisma(err, prefix) {
   return null;
 }
 
+// Every database connection busy for 5 s (pool timeout), or the database unreachable for a moment
+// (restarting, being resized):
+// a temporary 503 "busy" with Retry-After, not a 500.
+const DB_BUSY = /timeout exceeded when trying to connect|Connection terminated|ECONNREFUSED|too many clients|remaining connection slots/i;
+// Prisma: P1001 database unreachable, P1002/P1008 timed out, P1017 connection closed,
+// P2024 no free connection in the pool, P2037 too many connections.
+const DB_BUSY_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2037']);
+function fromOverload(err) {
+  if (DB_BUSY_CODES.has(err?.code)) return new HttpError(503, 'SERVER_BUSY', 'ClinicFinder is very busy right now. Please try again in a few seconds.');
+  const text = `${err?.message ?? ''} ${err?.cause?.message ?? ''} ${err?.meta?.driverAdapterError?.cause?.originalMessage ?? ''}`;
+  if (DB_BUSY.test(text)) return new HttpError(503, 'SERVER_BUSY', 'ClinicFinder is very busy right now. Please try again in a few seconds.');
+  return null;
+}
+
 // Errors of the JSON body parser (express.json)
 function fromBodyParser(err) {
   if (err?.type === 'entity.parse.failed') return new HttpError(400, 'REQUEST_BODY_INVALID_JSON', 'The request body is not valid JSON.');
@@ -41,16 +55,18 @@ function fromBodyParser(err) {
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
   const { prefix, failure } = resourceOf(req);
-  const known = err instanceof HttpError ? err : (fromBodyParser(err) ?? fromPrisma(err, prefix));
+  const known = err instanceof HttpError ? err : (fromBodyParser(err) ?? fromPrisma(err, prefix) ?? fromOverload(err));
   const status = known?.status ?? 500;
   const code = known?.code ?? `${prefix}_INTERNAL_ERROR`;
   const message = status >= 500 && !known ? failure : known.message;
   const details = known?.errors?.length ? known.errors : null;
 
   if (!known) logger.error({ err, requestId: req.id, code }, 'unhandled error');
+  else if (code === 'SERVER_BUSY') logger.warn({ requestId: req.id, code }, 'busy: request refused');
   else if (status >= 500) logger.error({ err, requestId: req.id, code }, 'server error');
 
   res.set('Cache-Control', 'no-store');   // an error is never kept in a cache
+  if (status === 503 && !res.get('Retry-After')) res.set('Retry-After', '5');
   res.status(status).type('application/problem+json').json({
     success: false,
     error: { code, message, details },

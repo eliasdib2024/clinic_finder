@@ -481,20 +481,30 @@ Never edit a migration that has already been applied or shared. Create a new one
 
 ## Deployment (AWS)
 
-- **Database:** AWS RDS for PostgreSQL in a private subnet. Only the API's security group can connect to it.
-- **API:** AWS Elastic Beanstalk, Node.js 22 platform.
-- **Environment variables:** set them in Elastic Beanstalk → Configuration → Environment properties (or AWS Secrets Manager), not in a file. For RDS, add `sslmode=require`:
+The step-by-step guide is the ClinicFinder – AWS deployment guide document. Here is what it uses:
 
-  ```
-  DATABASE_URL=postgresql://USER:PASSWORD@<rds-endpoint>:5432/clinicfinder?schema=public&sslmode=require
-  ```
+- **Architecture:** CloudFront serves the website from a private S3 bucket and forwards `/api/*` to this API on an EC2 server (port 3000). The database is RDS PostgreSQL in private subnets. There is no load balancer and no NAT gateway.
+- **Secrets:** all settings come from SSM Parameter Store (`/clinicfinder/prod/*`), read with the server's IAM role. There is no `.env` file on the server.
+- **Production-only settings:**
+  - `ORIGIN_VERIFY_SECRET`: CloudFront's secret `X-Origin-Verify` header. Requests without it get 403, except `/health`.
+  - `TRUST_PROXY=1`.
+  - `DATABASE_URL` with `sslmode=verify-full&sslrootcert=/opt/clinicfinder/rds-global-bundle.pem`.
+  - `MIGRATE_DATABASE_URL` for the Prisma CLI, which `release.sh` builds for you.
+- **Files in `deploy/`:**
 
-- **Migrations on deploy:** run `npm run db:deploy` (`prisma migrate deploy`). Never use `migrate dev` in production.
-- **Sign-in cookie:** the website and the API must share one site over HTTPS (for example `clinicfinder.lb` and `api.clinicfinder.lb`), with `CORS_ORIGIN` set to the website's address. See "Browser security" above.
-- **Logs:** Pino writes JSON to stdout, and Elastic Beanstalk streams it to CloudWatch Logs.
-- **Email (Amazon SES):** verify the `clinicfinder.lb` domain in SES (add the DKIM and SPF DNS records it gives you), request production access (new SES accounts can only send to verified addresses), then create **SMTP credentials** in the SES console and set `MAIL_TRANSPORT=smtp`, `SMTP_HOST=email-smtp.<region>.amazonaws.com`, `SMTP_PORT=587`, `SMTP_USER` and `SMTP_PASS`. The API refuses to start in production with `MAIL_TRANSPORT=console`.
+| File | Used |
+|---|---|
+| `setup-server.sh` | once, on a new Amazon Linux 2023 server: Node 22, swap, user, RDS certificates, systemd service |
+| `release.sh` | each update, on the server: download, `npm ci`, migrations, switch, restart, health check |
+| `run.sh` | one-off commands with the production settings (`node prisma/seed.js`, `npm run clinics:import`) |
+| `load-secrets.sh`, `secrets-to-env.py` | run by the service at each start: SSM parameters into memory |
+| `clinicfinder-api.service` | the systemd service, with its hardening |
+| `package.ps1` | on Windows: zip the API and upload it to the deploy bucket |
+| `ec2-role-policy.json`, `s3-bucket-policy.json`, `cloudfront-spa-function.js` | pasted into IAM, S3 and CloudFront |
 
----
+**Capacity:** `src/server.js` runs one worker per CPU core; the rate-limit counts are shared through the main process (`@express-rate-limit/cluster-memory-store`). An overloaded worker answers 503 `SERVER_BUSY` with `Retry-After` (`src/middleware/overload.js`), and the website retries page loads once. The settings are `WEB_CONCURRENCY`, `DB_POOL_MAX`, `MAX_IN_FLIGHT` and `MAX_EVENT_LOOP_DELAY_MS`; see the guide's "Capacity and scaling".
+
+The production checks in `src/config/env.js` refuse to start the API with example secrets, a localhost `APP_URL` or `CORS_ORIGIN`, or a missing `ORIGIN_VERIFY_SECRET`.
 
 ## Testing email verification and forgot password
 

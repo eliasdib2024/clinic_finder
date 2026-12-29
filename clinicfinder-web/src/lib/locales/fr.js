@@ -2014,4 +2014,7 @@ export default {
   "Newest first": "Plus récents d’abord",
   "Oldest first": "Plus anciens d’abord",
   "Email (A–Z)": "E-mail (A–Z)",
+  // AWS: request that did not come through CloudFront
+  "Open ClinicFinder from its website address.": "Ouvrez ClinicFinder depuis l’adresse de son site.",
+  "ClinicFinder is very busy right now. Please try again in a few seconds.": "ClinicFinder est très sollicité en ce moment. Veuillez réessayer dans quelques secondes.",
 };

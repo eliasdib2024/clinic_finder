@@ -1,0 +1,45 @@
+# /etc/systemd/system/clinicfinder-api.service – runs the API on the EC2 server, restarts it if it stops,
+# and starts it again after a reboot. Installed by deploy/setup-server.sh.
+[Unit]
+Description=ClinicFinder API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=clinicfinder
+Group=clinicfinder
+WorkingDirectory=/opt/clinicfinder/current
+# 1. As root ("+"): read the secrets from SSM Parameter Store into a file only root can read (in RAM, /run)
+ExecStartPre=+/opt/clinicfinder/deploy/load-secrets.sh
+# 2. systemd reads that file (as root) and passes the values to the API as environment variables
+EnvironmentFile=/run/clinicfinder/api.env
+Environment=NODE_ENV=production
+# Trust Amazon's certificate authority, so the API can check the RDS database's certificate (verify-full)
+Environment=NODE_EXTRA_CA_CERTS=/opt/clinicfinder/rds-global-bundle.pem
+ExecStart=/usr/local/bin/node src/server.js
+Restart=always
+RestartSec=5
+# One worker process per CPU core (src/server.js). On a 1 GB micro instance each worker's heap is capped
+# at 256 MB (a worker normally uses about 100 MB); the 2 GB swap file absorbs short peaks.
+# On a bigger instance (t4g.small, 2 GB) raise it to 512. WEB_CONCURRENCY in SSM overrides the worker count.
+Environment=NODE_OPTIONS=--max-old-space-size=256
+# Stop: the main process tells the workers to finish their requests (up to 15 s)
+KillMode=mixed
+TimeoutStopSec=20
+# Many open connections at once (CloudFront keeps connections open)
+LimitNOFILE=65536
+
+# Hardening: the API cannot write to the system or its own code, and cannot gain privileges
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

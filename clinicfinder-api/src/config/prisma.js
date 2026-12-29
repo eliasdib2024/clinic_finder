@@ -3,7 +3,17 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.ts';
 import { config } from './env.js';
 
-const adapter = new PrismaPg({ connectionString: config.databaseUrl });
+// Each worker process has its own pool of database connections:
+//  max: DB_POOL_MAX connections (workers × max must stay under the database's limit);
+//  connectionTimeoutMillis: when every connection is busy for 5 s, the request fails with 503 "busy"
+//    (see error-handler.js) instead of waiting forever and piling up;
+//  idleTimeoutMillis: unused connections are closed after 30 s.
+const adapter = new PrismaPg({
+  connectionString: config.databaseUrl,
+  max: config.capacity.dbPoolMax,
+  connectionTimeoutMillis: 5_000,
+  idleTimeoutMillis: 30_000,
+});
 
 export const prisma = new PrismaClient({ adapter });
 

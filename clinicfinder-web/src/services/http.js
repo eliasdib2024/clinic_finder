@@ -50,13 +50,20 @@ function sessionEnded(code, message) {
   try { window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { code, message } })); } catch { /* no window (tests) */ }
 }
 
+// Waits ms milliseconds; false if the request was cancelled meanwhile (page left)
+const wait = (ms, signal) => new Promise((resolve) => {
+  if (signal?.aborted) return resolve(false);
+  const timer = setTimeout(() => resolve(true), ms);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(false); }, { once: true });
+});
+
 /**
  * fieldMap renames API field names to the form's field names, e.g. { cityId: 'city' },
  * so each message appears under the right input.
  * background: true marks automatic requests (the notification check) so the server does not
  * count them as activity – an open but unused tab is still signed out after a day.
  */
-async function call(method, path, body, { signal, fieldMap = {}, background = false, retried = false } = {}) {
+async function call(method, path, body, { signal, fieldMap = {}, background = false, retried = false, busyRetried = false } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (background) headers['X-Activity'] = 'background';
@@ -88,6 +95,13 @@ async function call(method, path, body, { signal, fieldMap = {}, background = fa
       await fetch(`${BASE}/auth/me`, { credentials: 'include', cache: 'no-cache', headers: { Accept: 'application/json' } })
         .then((r) => setCsrfToken(r.headers.get('X-CSRF-Token'))).catch(() => {});
       return call(method, path, body, { signal, fieldMap, background, retried: true });
+    }
+    // The server is very busy (503 SERVER_BUSY + Retry-After): a page load waits the few seconds it asks
+    // and tries once more by itself. Changes (POST, PUT…) are never repeated automatically.
+    if (res.status === 503 && method === 'GET' && !background && !busyRetried) {
+      const seconds = Math.min(Number(res.headers.get('Retry-After')) || 3, 10);
+      const waited = await wait(seconds * 1000 + Math.random() * 1000, signal);
+      if (waited) return call(method, path, body, { signal, fieldMap, background, retried, busyRetried: true });
     }
     if (res.status === 401 || res.status === 403) sessionEnded(code, message);
     throw new ApiError(message, res.status, fields, code);
