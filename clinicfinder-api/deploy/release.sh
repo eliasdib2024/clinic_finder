@@ -35,7 +35,7 @@ as_app npm ci --no-audit --no-fund --include=dev
 echo "== Database migrations"
 # The Prisma CLI has its own SSL options: verify RDS's certificate with sslcert + sslaccept=strict
 DB_URL=$(sed -n 's/^DATABASE_URL="\(.*\)"$/\1/p' /run/clinicfinder/api.env)
-MIGRATE_URL="${DB_URL%%\?*}?sslmode=require&sslcert=$CA&sslaccept=strict"
+MIGRATE_URL="${DB_URL%%\?*}?sslmode=require&sslcert=/opt/clinicfinder/rds-root-ca.pem&sslaccept=strict"
 as_app env MIGRATE_DATABASE_URL="$MIGRATE_URL" npx prisma migrate deploy
 
 echo "== Switch to $STAMP and restart"

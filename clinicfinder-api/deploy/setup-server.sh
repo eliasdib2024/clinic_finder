@@ -39,6 +39,10 @@ sed -i 's/\r$//' /opt/clinicfinder/deploy/*   # Windows line endings, if an edit
 echo "== Amazon RDS certificate bundle (to verify the database's certificate)"
 curl -fsSL -o /opt/clinicfinder/rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
 chmod 0644 /opt/clinicfinder/rds-global-bundle.pem
+# Prisma's migration tool reads only the FIRST certificate of a file: give it just the Frankfurt root CA
+( cd /tmp && rm -f rdsca-* && csplit -s -z -f rdsca- /opt/clinicfinder/rds-global-bundle.pem '/-----BEGIN CERTIFICATE-----/' '{*}' \
+  && for f in /tmp/rdsca-*; do openssl x509 -in "$f" -noout -subject | grep -q "eu-central-1 Root CA RSA2048 G1" && cp "$f" /opt/clinicfinder/rds-root-ca.pem; done; rm -f /tmp/rdsca-* )
+chmod 0644 /opt/clinicfinder/rds-root-ca.pem
 
 echo "== systemd service"
 install -m 0644 "$HERE"/clinicfinder-api.service /etc/systemd/system/clinicfinder-api.service
